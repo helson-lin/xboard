@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from functools import lru_cache
 
 from .config import TAG_RULES_PATH
 
@@ -233,6 +234,12 @@ URL_RE = re.compile(r"https?://\S+")
 MENTION_RE = re.compile(r"@\w+")
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+LATIN_RE = re.compile(r"[A-Za-z]")
+
+
+@lru_cache(maxsize=2048)
+def _ascii_keyword_pattern(needle: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])")
 
 
 def load_rules() -> dict:
@@ -268,7 +275,7 @@ def detect_language(text: str, lang: str | None = None) -> str | None:
     if not body.strip():
         return lang
     cjk = len(CJK_RE.findall(body))
-    latin = len(re.findall(r"[A-Za-z]", body))
+    latin = len(LATIN_RE.findall(body))
     if cjk >= 4 and cjk * 3 >= latin:
         return "zh"
     if latin >= 8:
@@ -287,7 +294,7 @@ def score_categories(text: str, author: str, rules: dict) -> Counter:
                 continue
             if needle.isascii():
                 # word-boundary match for latin keywords, plain contains for CJK
-                if re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack):
+                if _ascii_keyword_pattern(needle).search(haystack):
                     hits.add(needle)
             elif needle in haystack:
                 hits.add(needle)

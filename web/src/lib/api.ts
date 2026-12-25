@@ -138,10 +138,12 @@ export const api = {
     })
   },
 
-  download(urls: string[]) {
+  download(urls: string[], autoTag?: boolean) {
+    const body: { urls: string[]; auto_tag?: boolean } = { urls }
+    if (autoTag !== undefined) body.auto_tag = autoTag
     return request<{ queued: number; job_ids: string[]; rejected: string[] }>('/api/download', {
       method: 'POST',
-      body: JSON.stringify({ urls }),
+      body: JSON.stringify(body),
     })
   },
 
@@ -166,10 +168,15 @@ export const api = {
     })
   },
 
-  renameTag(oldName: string, newName: string) {
-    return request<{ renamed: [string, string] }>('/api/tags/rename', {
+  renameTag(oldName: string, newName: string, color?: string) {
+    const body: { old: string; new: string; color?: string } = {
+      old: oldName,
+      new: newName,
+    }
+    if (color) body.color = color
+    return request<{ renamed: [string, string]; color?: string | null }>('/api/tags/rename', {
       method: 'POST',
-      body: JSON.stringify({ old: oldName, new: newName }),
+      body: JSON.stringify(body),
     })
   },
 

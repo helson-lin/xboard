@@ -1,19 +1,24 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 const ROW_HEIGHT = 8
-const GAP = 16
 
 /**
- * 瀑布流：CSS grid 每行 8px，测量每张卡片真实高度后设置 grid-row-end，
- * 短卡不再被拉高，也不会像 multi-column 那样留下空列。
- * 子元素必须是可测量的普通元素（这里就是 <article>）。
+ * Responsive Mobbin-style masonry grid:
+ * - Mobile (<640px): 2 columns (12px gap)
+ * - Tablet (640-1023px): 3 columns (18px gap)
+ * - Desktop (1024-1535px): 4 columns (22px gap)
+ * - Ultrawide (>=1536px): 5 columns (22px gap)
+ * Measures each child's real height via ResizeObserver so there are zero
+ * vertical voids or stretched short cards.
  */
 export function MasonryGrid({
   children,
   className = '',
+  columnsClassName = 'grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-5 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-6 2xl:grid-cols-5',
 }: {
   children: ReactNode
   className?: string
+  columnsClassName?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -24,12 +29,21 @@ export function MasonryGrid({
     let frame = 0
     const layout = () => {
       frame = 0
+      const styles = window.getComputedStyle(el)
+      const rowGap = Number.parseFloat(styles.rowGap) || 16
       const items = Array.from(el.children) as HTMLElement[]
-      for (const item of items) item.style.gridRowEnd = 'span 1'
-      for (const item of items) {
+      const spans = items.map((item) => {
         const height = item.getBoundingClientRect().height
-        const span = Math.max(1, Math.ceil((height + GAP) / (ROW_HEIGHT + GAP)))
-        item.style.gridRowEnd = `span ${span}`
+        return Math.max(
+          1,
+          Math.ceil((height + rowGap) / (ROW_HEIGHT + rowGap)),
+        )
+      })
+      for (let i = 0; i < items.length; i++) {
+        const next = `span ${spans[i]}`
+        if (items[i].style.gridRowEnd !== next) {
+          items[i].style.gridRowEnd = next
+        }
       }
     }
     const schedule = () => {
@@ -45,18 +59,14 @@ export function MasonryGrid({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [children])
+  }, [children, columnsClassName])
 
   return (
     <div
       ref={ref}
-      className={className}
+      className={`grid items-start ${columnsClassName} ${className}`}
       style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 20rem), 1fr))',
         gridAutoRows: `${ROW_HEIGHT}px`,
-        gap: `${GAP}px`,
-        alignItems: 'start',
       }}
     >
       {children}

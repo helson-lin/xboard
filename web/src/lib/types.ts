@@ -84,13 +84,20 @@ export interface Stats {
   disk_free: number
 }
 
+export type PageKey = 'board' | 'tags' | 'jobs' | 'settings'
+
 export interface Job {
   id: string
   url: string
+  post_id?: string | null
   status: 'queued' | 'running' | 'done' | 'failed' | string
   stage?: string | null
+  progress?: number | null
+  message?: string | null
   error?: string | null
   created_at?: string | null
+  started_at?: string | null
+  finished_at?: string | null
   updated_at?: string | null
 }
 
@@ -99,6 +106,7 @@ export interface Settings {
   cookies_present?: boolean
   llm_api_key?: string
   max_height?: number
+  concurrent_downloads?: number
   concurrency?: number
   auto_tag?: boolean
 }

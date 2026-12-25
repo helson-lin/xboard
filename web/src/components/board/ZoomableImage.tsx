@@ -44,7 +44,6 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
   function zoom(factor: number, clientX?: number, clientY?: number) {
     const box = container.current
     if (!box) return
-    onScaleChange(1)
     const current = viewRef.current
     const scale = Math.max(1, Math.min(8, current.scale * factor))
     const rect = box.getBoundingClientRect()
@@ -97,7 +96,7 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
       onLostPointerCapture={() => { drag.current = null; setDragging(false) }}
     >
       <img ref={img} src={src} alt="" draggable={false}
-        className="block max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl"
+        className="block max-h-full max-w-full select-none rounded-lg object-contain ring-1 ring-black/[0.08] shadow-[0_12px_36px_-16px_rgba(0,0,0,0.14)] dark:ring-white/[0.12] dark:shadow-[0_16px_44px_-12px_rgba(0,0,0,0.6)]"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />
     </div>
   )

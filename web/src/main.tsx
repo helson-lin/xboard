@@ -7,7 +7,7 @@ import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="xboard-theme">
+    <ThemeProvider defaultTheme="light" storageKey="xboard-theme">
       <App />
     </ThemeProvider>
   </StrictMode>,

@@ -6,8 +6,9 @@
 自动归类打标签 → 在网页里按标签、作者、媒体类型浏览。
 
 - 单进程 FastAPI + SQLite，媒体默认落本地盘，可选 Cloudflare R2。
-- 管理台带登录（cookie 会话）+ 长期 API Token（浏览器插件 / 脚本）。
-- 另有一份不含管理功能的公开只读页面，可单独部署。
+- 管理台带登录（cookie 会话）+ 长期 API Token（浏览器插件 / 脚本），纯白无衬线现代界面，精简动效。
+- 公开只读页（`/`）采用纯白现代画廊（支持画廊/纯图双模式、`Cmd/Ctrl+K` 搜索、灯箱与打包下载，默认浅色并可切换深色），可单独部署。
+- 元数据抓取内置 `FxTwitter → VxTwitter → Syndication` 多源回退与视频直链回退，提升受限或图文推文抓取稳定性。
 - 浏览器插件（Chrome / Edge，Manifest V3）可在推文页一键入队。
 - 镜像多架构（`linux/amd64` + `linux/arm64`），由 GitHub Actions 构建并发布到 GHCR。
 
@@ -134,6 +135,9 @@ pip install -r requirements.txt      # FastAPI / uvicorn / yt-dlp / boto3
 ./run.sh                             # 默认 8765，PORT=9000 ./run.sh 可改
 ```
 
+Windows PowerShell 下确保 `ffmpeg` 在 `PATH` 中，使用虚拟环境启动：
+`venv\Scripts\python.exe -m uvicorn app:app --host 0.0.0.0 --port 8765`。
+
 打开 `http://localhost:8765/admin` 进入管理台，`http://localhost:8765/`
 是公开只读页面。前端是构建产物，改完 `web/src` 必须重跑 `./build.sh` 再刷新。
 
@@ -161,20 +165,23 @@ docker compose logs api | head -20      # 或直接看本机启动输出
 
 ## 使用
 
-1. 管理台右上角 **＋ 添加推文**，粘贴一条或多条链接，每行一个：
+1. 管理台右上角 **＋ 添加推文**，粘贴一条或多条链接（支持单次开关自动归类），每行一个：
    - `https://x.com/SpaceX/status/1481651037291225113`
    - `https://twitter.com/NASA/status/755762873331089410`
-2. **任务** 里看进度（排队 / 下载 / 转码 / 归类），失败可单条重试。
-3. 下载完成后自动归类，标签出现在顶部 **分类栏**，点一下筛选。
-4. 点卡片打开详情：内嵌播放器、图片画廊、备注、手动标签、重新归类、删除。
-5. 快捷键：`/` 聚焦搜索，`Esc` 关闭弹窗。
+2. **任务** 页按状态筛选（`全部 / 进行中 / 失败 / 已完成`）并查看进度，已完成任务可一键打开归档推文，失败可单条重试。
+3. **标签** 页区分「已创建」与「规则预设」，支持重命名与修改颜色；下载完成后标签出现在顶部 **分类栏**，点一下筛选。
+4. 点卡片打开详情：内嵌播放器、图片缩放与多图缩略图条、备注、手动标签、重新归类、删除。
+5. 快捷键：
+   - 管理台：`Cmd/Ctrl+K` 聚焦搜索，`← / →` 灯箱切换推文，`Esc` 关闭弹窗。
+   - 公开页：`Cmd/Ctrl+K` 或 `/` 打开搜索，`W` 切换画廊/纯图模式，`← / →` 切换作品，`[` / `]` 切换多图，
+     `I` 收起/展开信息卡，`Esc` 关闭。
 
 支持的内容类型：
 
 | 类型 | 处理方式 |
 | --- | --- |
-| 含视频推文 | yt-dlp 下载（ffmpeg 合并音视频），另存封面 |
-| 纯图文推文 | 走公开元数据接口抓原图，单条最多 8 张 |
+| 含视频推文 | `yt-dlp` 下载（`ffmpeg` 合并音视频），失败时自动回退元数据直链下载，另存封面 |
+| 纯图文推文 | 按 `FxTwitter → VxTwitter → Syndication` 公开元数据回退链抓取原图，单条最多 20 张 |
 | 视频 + 图片 | 两者都下，标记为 `视频+图片` |
 | 纯文字推文 | 只存文本，标记为 `纯文字` |
 
@@ -300,9 +307,9 @@ xboard/
 ├── web/                   前端（Vite + React 19 + TS + Tailwind v4）
 │   ├── src/components/ui/     Watermelon UI 组件（agndex-dashboard registry）
 │   ├── src/components/board/  卡片、详情、筛选、添加对话框
-│   ├── src/components/layout/ 侧边栏、顶栏
+│   ├── src/components/layout/ 顶栏导航
 │   ├── src/pages/             看板 / 标签 / 任务 / 设置
-│   └── src/public/            公开只读页面
+│   └── src/public/            公开纯白画廊（画廊 / 纯图 / 搜索 / 灯箱）
 ├── extension/             浏览器插件（Manifest V3）
 ├── static/                构建产物（app.py 托管）
 ├── docker/entrypoint.sh   容器启动脚本

@@ -57,6 +57,10 @@ export function ThemeProvider({
     const root = document.documentElement
     root.classList.remove('light', 'dark')
     root.classList.add(resolvedTheme)
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute('content', resolvedTheme === 'dark' ? '#121211' : '#fcfcf9')
+    }
   }, [resolvedTheme])
 
   useEffect(() => {

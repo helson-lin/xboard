@@ -1,6 +1,7 @@
 """Offline tests: migration failure/retry, shared objects and remote exports."""
 import io
 import os
+import shutil
 import sqlite3
 import tempfile
 import threading
@@ -161,9 +162,13 @@ class StorageTests(unittest.TestCase):
             payload = self.app.post_payload(self.post())
             self.assertTrue(payload["author_avatar"].startswith("https://r2.example/"))
             response = self.app._download_post("1")
-        with zipfile.ZipFile(io.BytesIO(response.body)) as archive:
-            self.assertEqual(archive.read("photo.jpg"), b"image-content")
-            self.assertIn("hello", archive.read("tweet.txt").decode())
+        try:
+            with zipfile.ZipFile(Path(response.path)) as archive:
+                self.assertEqual(archive.read("photo.jpg"), b"image-content")
+                self.assertEqual(archive.getinfo("photo.jpg").compress_type, zipfile.ZIP_STORED)
+                self.assertIn("hello", archive.read("tweet.txt").decode())
+        finally:
+            shutil.rmtree(Path(response.path).parent, ignore_errors=True)
 
     def test_delete_preserves_shared_avatar(self):
         image = storage.upload(self.root / "1" / "photo.jpg", "posts/1")

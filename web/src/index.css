@@ -5,10 +5,30 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
- * Design tokens copied verbatim from the Watermelon UI `agndex-dashboard`
- * registry entry (registry.watermelon.sh/r/agndex-dashboard.json).
+ * XBoard design tokens — the "Ian Neo" editorial system.
+ *
+ * Palette follows the Apple-neutral axis of iandaily.xyz / topinspo.design:
+ * paper (surface), ink (text), muted (secondary text), subtle (kicker),
+ * line (hairline border), fill (media placeholder). Primary actions are ink —
+ * near-black in light, near-white in dark — and a restrained olive accent
+ * (topinspo's signature) marks only focus rings and small active states.
+ *
  * Scoped to `.agndex-dashboard` so they cannot leak into host chrome.
  * ------------------------------------------------------------------------- */
+:root {
+  --background: #ffffff;
+  --foreground: #111113;
+  --border: #ebebee;
+  --ring: #111113;
+}
+
+:root.dark {
+  --background: #0d0d0f;
+  --foreground: #f5f5f7;
+  --border: #26262a;
+  --ring: #f5f5f7;
+}
+
 .agndex-dashboard,
 body:has(.agndex-dashboard) [data-slot='sidebar'][data-mobile='true'],
 body:has(.agndex-dashboard) [data-slot='dropdown-menu-content'],
@@ -16,48 +36,50 @@ body:has(.agndex-dashboard) [data-slot='sheet-content'],
 body:has(.agndex-dashboard) [data-slot='dialog-content'],
 body:has(.agndex-dashboard) [data-slot='select-content'],
 body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(0.97 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --card-hover: oklch(0.94 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Contrast notes (WCAG 2.2 AA): primary is darkened from oklch 0.596 to
-   * 0.52 so white text on it reaches 5.1:1; muted-foreground 0.52 keeps
-   * 4.8:1 on --card; info 0.55 keeps 5.0:1 on --card. */
-  --primary: oklch(0.52 0.145 163.225);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.574 0.232 29.36);
-  --destructive-foreground: oklch(0.985 0 0);
-  --info: oklch(0.55 0.249 293.89);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --input-addon-foreground: oklch(0.777 0 0);
-  --ring: oklch(0.52 0.145 163.225);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.52 0.145 163.225);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.94 0 0);
-  --sidebar-accent-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.9 0 0);
-  --sidebar-ring: oklch(0.52 0.145 163.225);
-  --sidebar-muted: oklch(0.556 0 0);
-  --sidebar-muted-foreground: oklch(0.45 0 0);
-  --sidebar-badge: oklch(0.93 0 0);
+  --radius: 0.75rem; /* 12px card radius */
+  --background: #ffffff;
+  --foreground: #111113;
+  --card: #ffffff;
+  --card-foreground: #111113;
+  --card-hover: #f5f5f7;
+  --popover: #ffffff;
+  --popover-foreground: #111113;
+  --primary: #111113;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #111113;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --subtle: #86868b;
+  --accent: #f2f2f5;
+  --accent-foreground: #111113;
+  --destructive: #d70015;
+  --destructive-foreground: #ffffff;
+  --info: #0071e3;
+  --border: #ebebee;
+  --border-strong: #d8d8de;
+  --border-hover: #d8d8de;
+  --input: #e5e5ea;
+  --input-addon-foreground: #6e6e73;
+  --ring: #111113;
+  --brand: #111113;
+  --brand-hover: #2c2c30;
+  --chart-1: #e8e8ed;
+  --chart-2: #d2d2d7;
+  --chart-3: #a1a1a6;
+  --chart-4: #86868b;
+  --chart-5: #6e6e73;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #1d1d1f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f5f5f7;
+  --sidebar-accent-foreground: #1d1d1f;
+  --sidebar-border: #ebebeb;
+  --sidebar-ring: #1d1d1f;
+  --sidebar-muted: #6e6e73;
+  --sidebar-muted-foreground: #6e6e73;
+  --sidebar-badge: #f5f5f7;
 }
 
 .agndex-dashboard.dark,
@@ -68,46 +90,49 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
 .dark body:has(.agndex-dashboard) [data-slot='dialog-content'],
 .dark body:has(.agndex-dashboard) [data-slot='select-content'],
 .dark body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
-  --background: oklch(0.244 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.281 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --card-hover: oklch(0.325 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.765 0.177 163.223);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  /* Lightened so `text-destructive` clears 4.5:1 on the dark card (was 2.9:1).
-   * Destructive buttons/badges therefore switch to a dark foreground. */
-  --destructive: oklch(0.7 0.19 25);
-  --destructive-foreground: oklch(0.145 0 0);
-  --info: oklch(0.7 0.249 293.89);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --input-addon-foreground: oklch(0.777 0 0);
-  --ring: oklch(0.765 0.177 163.223);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.173 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.765 0.177 163.223);
-  --sidebar-primary-foreground: oklch(0.205 0 0);
-  --sidebar-accent: oklch(0.325 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.765 0.177 163.223);
-  --sidebar-muted: oklch(0.535 0 0);
-  --sidebar-muted-foreground: oklch(0.725 0 0);
-  --sidebar-badge: oklch(0.244 0 0);
+  --background: #0d0d0f;
+  --foreground: #f5f5f7;
+  --card: #161618;
+  --card-foreground: #f5f5f7;
+  --card-hover: #1e1e22;
+  --popover: #18181b;
+  --popover-foreground: #f5f5f7;
+  --primary: #f5f5f7;
+  --primary-foreground: #0d0d0f;
+  --secondary: #1e1e22;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1b1b1e;
+  --muted-foreground: #98989f;
+  --subtle: #86868f;
+  --accent: #222226;
+  --accent-foreground: #f5f5f7;
+  --destructive: #ff6961;
+  --destructive-foreground: #0d0d0f;
+  --info: #0a84ff;
+  --border: #26262a;
+  --border-strong: #38383f;
+  --border-hover: #323238;
+  --input: #323238;
+  --input-addon-foreground: #86868f;
+  --ring: #f5f5f7;
+  --brand: #f5f5f7;
+  --brand-hover: #d8d8de;
+  --chart-1: #2c2c2e;
+  --chart-2: #38383e;
+  --chart-3: #48484a;
+  --chart-4: #6e6e73;
+  --chart-5: #86868b;
+  --sidebar: #141416;
+  --sidebar-foreground: #f5f5f7;
+  --sidebar-primary: #f5f5f7;
+  --sidebar-primary-foreground: #141416;
+  --sidebar-accent: #242428;
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: #242428;
+  --sidebar-ring: #f5f5f7;
+  --sidebar-muted: #98989f;
+  --sidebar-muted-foreground: #98989f;
+  --sidebar-badge: #242428;
 }
 
 /* Map the raw tokens onto Tailwind's theme so utilities like `bg-card`,
@@ -126,15 +151,20 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-hover: var(--border-hover);
   --color-input: var(--input);
   --color-input-addon-foreground: var(--input-addon-foreground);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -152,6 +182,15 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar-badge: var(--sidebar-badge);
 
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei',
+    system-ui, sans-serif;
+  --font-display: 'Noto Serif Display', 'Liberation Serif', Georgia, serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    'Liberation Mono', 'Courier New', monospace;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -163,25 +202,39 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   * {
     border-color: var(--border);
   }
+  html {
+    scrollbar-gutter: stable;
+    background-color: var(--background);
+  }
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
   }
   body {
     margin: 0;
+    overflow-x: clip;
     background-color: var(--background);
     color: var(--foreground);
-    font-family:
-      ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-      'Helvetica Neue', Arial, sans-serif;
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 }
 
+/* `html { scrollbar-gutter: stable }` permanently reserves the classic
+ * scrollbar track even while scroll is locked. Cancel Radix
+ * react-remove-scroll-bar's duplicate right margin/padding so opening
+ * Dialog / Select / DropdownMenu never shifts the page horizontally. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
 /* ---------------------------------------------------------------------------
- * Extra utilities shipped with the agndex-dashboard design system.
+ * Extra utilities shipped with the design system.
  * ------------------------------------------------------------------------- */
 .text-xxs {
   font-size: 0.625rem;
@@ -195,21 +248,95 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
 .text-info {
   color: var(--info);
 }
+.text-subtle {
+  color: var(--subtle);
+}
 .bg-info\/10 {
   background-color: color-mix(in oklab, var(--info) 10%, transparent);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* ---------------------------------------------------------------------------
+ * Public "Pure Modern White Gallery" tokens.
+ * Scoped strictly to `.public-gallery` so `/admin` remains unchanged.
+ * ------------------------------------------------------------------------- */
+.public-gallery {
+  --background: #ffffff;
+  --foreground: #111113;
+  --card: #ffffff;
+  --card-foreground: #111113;
+  --popover: #ffffff;
+  --popover-foreground: #111113;
+  --primary: #111113;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #111113;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --subtle: #86868b;
+  --border: #ebebee;
+  --border-strong: #d8d8de;
+  --input: #e5e5ea;
+  --ring: #111113;
+  --brand: #111113;
+  --brand-hover: #2c2c30;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.dark .public-gallery,
+.public-gallery.dark {
+  --background: #0d0d0f;
+  --foreground: #f5f5f7;
+  --card: #161618;
+  --card-foreground: #f5f5f7;
+  --popover: #18181b;
+  --popover-foreground: #f5f5f7;
+  --primary: #f5f5f7;
+  --primary-foreground: #0d0d0f;
+  --secondary: #1e1e22;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1b1b1e;
+  --muted-foreground: #98989f;
+  --subtle: #86868f;
+  --border: #26262a;
+  --border-strong: #38383f;
+  --input: #323238;
+  --ring: #f5f5f7;
+  --brand: #f5f5f7;
+  --brand-hover: #d8d8de;
+}
+
+/* Keep toasts clear of the lightbox contact strip & info card header. */
+body:has([data-lightbox-open='true']) [data-toast-container] {
+  top: 4.5rem;
+  bottom: auto;
+  align-items: flex-start;
+  padding-inline: 1.25rem;
 }
 
 /* Tag chips keep the tag's palette hue but clamp its lightness until the label
  * clears 4.5:1 against the card surface (dark chips get lifted, light ones
  * darkened). Set the raw tag colour on the element as `--tag-hue`. */
 .tag-ink {
+  color: var(--tag-hue);
   color: oklch(from var(--tag-hue) clamp(0, l, 0.5) c h);
 }
 .dark .tag-ink {
+  color: var(--tag-hue);
   color: oklch(from var(--tag-hue) clamp(0.74, l, 1) c h);
 }
 
-/* Registry root rule from the agndex-dashboard design system:
+/* Horizontal scroll cue for category/tag rails without visible scrollbars. */
+.scroll-fade-x {
+  mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent 100%);
+}
+
+/* Registry root rule from the design system:
    the dashboard surface must establish its own background AND foreground,
    otherwise text without an explicit text-* utility inherits the body's
    unresolved --foreground (falls back to black on the dark theme). */
@@ -252,8 +379,8 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
 }
 
 /* ---------------------------------------------------------------------------
- * Rules from the same Watermelon UI registry entry (agndex-dashboard) that
- * were dropped when this file was trimmed. Without them, tooltips lose their
+ * Rules the Watermelon UI registry shipped (agndex-dashboard) that were
+ * dropped when this file was trimmed. Without them, tooltips lose their
  * inverted contrast, dropdown rows lose their padding, and the `.no-scrollbar`
  * helper used by the dashboard shell does not exist.
  * ------------------------------------------------------------------------- */

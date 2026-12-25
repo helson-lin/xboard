@@ -38,6 +38,7 @@ export interface PublicFilters {
   kind: string | null
   q: string
   sort: string
+  author?: string | null
 }
 
 export const publicApi = {
@@ -48,6 +49,7 @@ export const publicApi = {
         kind: filters.kind,
         q: filters.q,
         sort: filters.sort,
+        author: filters.author,
         limit,
         offset,
       })}`,

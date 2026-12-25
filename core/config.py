@@ -50,8 +50,19 @@ def load_settings() -> dict:
 
 
 def save_settings(settings: dict) -> dict:
+    payload = dict(settings)
+    if "concurrency" in payload and "concurrent_downloads" not in payload:
+        payload["concurrent_downloads"] = payload["concurrency"]
     merged = load_settings()
-    merged.update({k: v for k, v in settings.items() if k in DEFAULT_SETTINGS})
+    merged.update({k: v for k, v in payload.items() if k in DEFAULT_SETTINGS})
+    try:
+        merged["concurrent_downloads"] = max(1, min(8, int(merged["concurrent_downloads"])))
+    except (TypeError, ValueError):
+        merged["concurrent_downloads"] = DEFAULT_SETTINGS["concurrent_downloads"]
+    try:
+        merged["max_height"] = max(0, int(merged["max_height"]))
+    except (TypeError, ValueError):
+        merged["max_height"] = DEFAULT_SETTINGS["max_height"]
     SETTINGS_PATH.write_text(json.dumps(merged, indent=2, ensure_ascii=False), "utf-8")
     # settings.json may hold the LLM API key in plaintext — keep it private.
     try:

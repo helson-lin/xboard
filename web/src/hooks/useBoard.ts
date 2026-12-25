@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '@/lib/api'
+import { DEFAULT_SORT } from '@/lib/format'
 import type { Author, Filters, Job, Post, SortKey, Stats, Tag } from '@/lib/types'
 
-function useDebounced<T>(value: T, delay = 350): T {
+const PAGE_SIZE = 60
+
+function useDebounced<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(value), delay)
@@ -17,7 +20,7 @@ const EMPTY_FILTERS: Filters = {
   kind: null,
   q: '',
   author: null,
-  sort: 'new',
+  sort: DEFAULT_SORT,
 }
 
 /**
@@ -34,20 +37,33 @@ export function useBoard() {
   const [authors, setAuthors] = useState<Author[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
+  const [jobsLoading, setJobsLoading] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const debouncedQ = useDebounced(filters.q, 350)
+  const offsetRef = useRef(0)
+  const postsLengthRef = useRef(0)
+  const busyMoreRef = useRef(false)
+
+  const debouncedQ = useDebounced(filters.q, 300)
   const activeFilters = useMemo<Filters>(
     () => ({ ...filters, q: debouncedQ }),
     [filters, debouncedQ],
   )
 
-  const loadPosts = useCallback(async () => {
+  const loadPosts = useCallback(async (preserveLoaded = false) => {
     try {
-      const page = await api.listPosts(activeFilters, 120, 0)
+      const limit = preserveLoaded
+        ? Math.min(300, Math.max(PAGE_SIZE, postsLengthRef.current))
+        : PAGE_SIZE
+      const page = await api.listPosts(activeFilters, limit, 0)
       setPosts(page.items)
       setTotal(page.total)
+      postsLengthRef.current = page.items.length
+      offsetRef.current = page.items.length
+      setHasMore(page.items.length < page.total)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -55,6 +71,29 @@ export function useBoard() {
       setLoading(false)
     }
   }, [activeFilters])
+
+  const loadMore = useCallback(async () => {
+    if (busyMoreRef.current || loading || !hasMore) return
+    busyMoreRef.current = true
+    setLoadingMore(true)
+    try {
+      const page = await api.listPosts(activeFilters, PAGE_SIZE, offsetRef.current)
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id))
+        const next = [...prev, ...page.items.filter((p) => !seen.has(p.id))]
+        postsLengthRef.current = next.length
+        return next
+      })
+      offsetRef.current += page.items.length
+      setTotal(page.total)
+      setHasMore(offsetRef.current < page.total)
+    } catch {
+      /* ignore transient load-more failures */
+    } finally {
+      setLoadingMore(false)
+      busyMoreRef.current = false
+    }
+  }, [activeFilters, loading, hasMore])
 
   const loadFacets = useCallback(async () => {
     const [t, a, s] = await Promise.allSettled([api.tags(), api.authors(), api.stats()])
@@ -67,25 +106,30 @@ export function useBoard() {
   }, [])
 
   const loadJobs = useCallback(async () => {
+    setJobsLoading(true)
     try {
       const r = await api.listJobs(40)
       setJobs(r.items)
     } catch {
       /* job panel is best-effort */
+    } finally {
+      setJobsLoading(false)
     }
   }, [])
 
   const refresh = useCallback(async () => {
-    await Promise.all([loadPosts(), loadFacets(), loadJobs()])
+    await Promise.all([loadPosts(true), loadFacets(), loadJobs()])
   }, [loadPosts, loadFacets, loadJobs])
 
   // Post list follows the active filters.
   useEffect(() => {
     setLoading(true)
-    void loadPosts()
+    offsetRef.current = 0
+    postsLengthRef.current = 0
+    void loadPosts(false)
   }, [loadPosts])
 
-  // Facets and jobs poll; poll harder while downloads are running.
+  // Facets and jobs poll; poll harder while downloads are running, pause in background tabs.
   const pending = stats?.pending_jobs ?? 0
   const busy = pending > 0 || jobs.some((j) => j.status === 'queued' || j.status === 'running')
   const lastBusy = useRef(false)
@@ -97,12 +141,24 @@ export function useBoard() {
 
   useEffect(() => {
     const period = busy ? 2500 : 15000
-    const id = window.setInterval(() => {
+    const tick = () => {
+      if (document.hidden) return
       void loadJobs()
-      if (busy) void loadPosts()
+      if (busy) void loadPosts(true)
       else void loadFacets()
-    }, period)
-    return () => window.clearInterval(id)
+    }
+    const id = window.setInterval(tick, period)
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void loadJobs()
+        void loadFacets()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [busy, loadJobs, loadPosts, loadFacets])
 
   // The moment the last job drains, do one full refresh so finished posts show.
@@ -126,8 +182,8 @@ export function useBoard() {
   const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
 
   const addPosts = useCallback(
-    async (urls: string[]) => {
-      const r = await api.download(urls)
+    async (urls: string[], autoTag?: boolean) => {
+      const r = await api.download(urls, autoTag)
       await Promise.all([loadJobs(), loadFacets()])
       return r
     },
@@ -137,7 +193,12 @@ export function useBoard() {
   const removePost = useCallback(
     async (id: string) => {
       await api.deletePost(id, true)
-      setPosts((prev) => prev.filter((p) => p.id !== id))
+      setPosts((prev) => {
+        const next = prev.filter((p) => p.id !== id)
+        postsLengthRef.current = next.length
+        return next
+      })
+      setTotal((prev) => Math.max(0, prev - 1))
       await Promise.all([loadFacets(), loadJobs()])
     },
     [loadFacets, loadJobs],
@@ -153,12 +214,13 @@ export function useBoard() {
   const retagPost = useCallback(async (id: string) => {
     const r = await api.retagPost(id)
     setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, tags: r.tags } : p)))
+    await loadFacets()
     return r.tags
-  }, [])
+  }, [loadFacets])
 
   const retagAll = useCallback(async () => {
     const r = await api.retagAll()
-    await Promise.all([loadPosts(), loadFacets()])
+    await Promise.all([loadPosts(true), loadFacets()])
     return r
   }, [loadPosts, loadFacets])
 
@@ -176,9 +238,15 @@ export function useBoard() {
     return m
   }, [tags])
 
+  const tagColorMap = useMemo(() => {
+    const m = new Map<string, string | undefined>()
+    for (const t of tags) m.set(t.name, t.color ?? undefined)
+    return m
+  }, [tags])
+
   const tagColor = useCallback(
-    (name: string) => tags.find((t) => t.name === name)?.color ?? undefined,
-    [tags]
+    (name: string) => tagColorMap.get(name),
+    [tagColorMap],
   )
 
   return {
@@ -193,7 +261,10 @@ export function useBoard() {
     authors,
     stats,
     jobs,
+    jobsLoading,
     loading,
+    loadingMore,
+    hasMore,
     error,
     busy,
     pending,
@@ -202,6 +273,8 @@ export function useBoard() {
     setSort,
     resetFilters,
     refresh,
+    loadMore,
+    loadJobs,
     addPosts,
     removePost,
     updatePost,

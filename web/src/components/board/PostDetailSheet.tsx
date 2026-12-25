@@ -131,7 +131,7 @@ export function PostDetailSheet({
                       {post.author_name || post.author_handle || '未知作者'}
                     </span>
                     {post.author_verified ? (
-                      <BadgeCheck className="size-4 shrink-0 text-primary" />
+                      <BadgeCheck className="size-4 shrink-0 text-info" />
                     ) : null}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">

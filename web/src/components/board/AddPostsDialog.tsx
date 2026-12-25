@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Download, Link2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { isValidTweetUrl } from '@/lib/format'
 
 export function AddPostsDialog({
   open,
@@ -24,21 +25,30 @@ export function AddPostsDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (urls: string[]) => Promise<void> | void
+  onSubmit: (urls: string[], autoTag: boolean) => Promise<void> | void
   busy: boolean
   autoTag: boolean
   onAutoTag: (value: boolean) => void
 }) {
   const [raw, setRaw] = useState('')
 
-  const urls = raw
-    .split(/[\s,]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const { validUrls, invalidCount } = useMemo(() => {
+    const tokens = raw
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const valid: string[] = []
+    let invalid = 0
+    for (const token of tokens) {
+      if (isValidTweetUrl(token)) valid.push(token)
+      else invalid += 1
+    }
+    return { validUrls: valid, invalidCount: invalid }
+  }, [raw])
 
   const submit = async () => {
-    if (!urls.length) return
-    await onSubmit(urls)
+    if (!validUrls.length) return
+    await onSubmit(validUrls, autoTag)
     setRaw('')
     onOpenChange(false)
   }
@@ -49,7 +59,7 @@ export function AddPostsDialog({
         <DialogHeader className="min-w-0">
           <DialogTitle>添加推文</DialogTitle>
           <DialogDescription>
-            粘贴 X 推文链接，每行一个。下载完成后会自动进行标签归类。
+            粘贴 X 推文链接，每行一个，支持批量导入。
           </DialogDescription>
         </DialogHeader>
 
@@ -65,9 +75,14 @@ export function AddPostsDialog({
               placeholder={'https://x.com/user/status/1234567890\nhttps://x.com/user/status/9876543210'}
               className="field-sizing-fixed min-w-0 max-w-full break-all font-mono text-xs"
             />
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Link2 className="size-3.5" />
-              已识别 {urls.length} 个链接
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <Link2 className="size-3.5 shrink-0" />
+              <span>已识别 {validUrls.length} 个有效链接</span>
+              {invalidCount > 0 ? (
+                <span className="text-[#a91d22] dark:text-[#ff948e]">
+                  （{invalidCount} 条无效格式将被跳过）
+                </span>
+              ) : null}
             </p>
           </div>
 
@@ -77,7 +92,7 @@ export function AddPostsDialog({
                 自动归类标签
               </Label>
               <p className="break-words text-xs text-muted-foreground">
-                使用已配置的模型对正文与媒体打标签
+                按设置中的关键词与媒体规则自动生成标签
               </p>
             </div>
             <Switch
@@ -95,7 +110,7 @@ export function AddPostsDialog({
           <Button
             className="gap-1.5"
             onClick={submit}
-            disabled={!urls.length || busy}
+            disabled={!validUrls.length || busy}
           >
             <Download />
             加入下载队列

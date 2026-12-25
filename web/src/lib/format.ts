@@ -2,6 +2,76 @@
 
 import type { CSSProperties } from 'react'
 
+import type { SortKey } from './types'
+
+export const DEFAULT_SORT: SortKey = 'added'
+
+export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'added', label: '最近入库' },
+  { value: 'new', label: '发布时间 ↓' },
+  { value: 'old', label: '发布时间 ↑' },
+  { value: 'size', label: '体积 ↓' },
+  { value: 'duration', label: '时长 ↓' },
+]
+
+export function isVideoMedia(
+  item?: { kind?: string | null; mime?: string | null } | null,
+): boolean {
+  if (!item) return false
+  return (
+    item.kind === 'video' ||
+    (item.kind === 'gif' && Boolean(item.mime?.startsWith('video/')))
+  )
+}
+
+const TWEET_URL_RE =
+  /^https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/[^/?#]+\/status(?:es)?\/\d+(?:[/?#].*)?$/i
+
+export function isValidTweetUrl(raw: string): boolean {
+  const s = raw.trim()
+  if (!s) return false
+  if (/^\d+$/.test(s)) return true
+  return TWEET_URL_RE.test(s)
+}
+
+export function shortJobUrl(url: string): string {
+  try {
+    const parsed = new URL(url)
+    const m = /^\/([^/]+)\/status(?:es)?\/(\d+)/.exec(parsed.pathname)
+    if (m && /(?:^|\.)(?:x|twitter)\.com$/i.test(parsed.hostname)) {
+      const handle = m[1] === 'i' ? 'x.com' : `@${m[1]}`
+      return `${handle} / status/${m[2]}`
+    }
+    return `${parsed.host}${parsed.pathname}${parsed.search}`.replace(/\/$/, '')
+  } catch {
+    return url
+  }
+}
+
+export function humanizeError(raw?: string | null): {
+  summary: string
+  detail: string
+} {
+  const detail = (raw ?? '').trim()
+  if (!detail) return { summary: '下载失败，请重试', detail: '' }
+  if (/unsupported url/i.test(detail)) {
+    return { summary: '暂不支持该链接来源', detail }
+  }
+  if (/private|protected|login|cookie|nsfw|age[- ]restricted/i.test(detail)) {
+    return { summary: '内容受限，可能需要配置 X 登录 Cookie', detail }
+  }
+  if (/timeout|timed out|connection|network|urlopen|ssl/i.test(detail)) {
+    return { summary: '网络超时或连接失败，请重试', detail }
+  }
+  if (/404|deleted|not found|suspended|no status found/i.test(detail)) {
+    return { summary: '推文已删除或不可访问', detail }
+  }
+  const firstLine = detail.split(/\r?\n/)[0].trim()
+  const summary =
+    firstLine.length > 90 ? `${firstLine.slice(0, 88)}…` : firstLine
+  return { summary, detail }
+}
+
 /** Feed a tag's raw hex to the `.tag-ink` utility, which clamps its lightness
  *  until the label clears WCAG AA in either theme. */
 export function tagInk(hex: string): CSSProperties {
@@ -40,7 +110,7 @@ export function formatDuration(seconds?: number | null): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-/** Render an X-style timestamp: "2022-01-13" plus a short time when present. */
+/** Render an X-style timestamp: "2022/01/13". */
 export function formatDate(iso?: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -49,6 +119,19 @@ export function formatDate(iso?: string | null): string {
   const mo = String(d.getMonth() + 1).padStart(2, '0')
   const da = String(d.getDate()).padStart(2, '0')
   return `${y}/${mo}/${da}`
+}
+
+/** Smart card date: "MM/DD" within current year, "YYYY/MM/DD" across years. */
+export function formatSmartDate(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const mo = String(d.getMonth() + 1).padStart(2, '0')
+  const da = String(d.getDate()).padStart(2, '0')
+  if (d.getFullYear() === new Date().getFullYear()) {
+    return `${mo}/${da}`
+  }
+  return `${d.getFullYear()}/${mo}/${da}`
 }
 
 export function formatDateTime(iso?: string | null): string {

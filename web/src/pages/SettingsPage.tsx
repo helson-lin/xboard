@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Copy,
@@ -7,10 +7,12 @@ import {
   EyeOff,
   KeyRound,
   RefreshCw,
+  RotateCcw,
   Save,
   Sparkles,
 } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -19,14 +21,41 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
+import { useToast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
 import type { Settings } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      /* fall through to legacy textarea copy */
+    }
+  }
+  try {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.setAttribute('readonly', '')
+    el.style.position = 'fixed'
+    el.style.opacity = '0'
+    document.body.appendChild(el)
+    el.select()
+    const ok = document.execCommand('copy')
+    el.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
 
 export function SettingsPage({
   settings,
@@ -37,22 +66,46 @@ export function SettingsPage({
   onSave: (patch: Record<string, unknown>) => Promise<void> | void
   busy: boolean
 }) {
+  const toast = useToast()
   const [concurrency, setConcurrency] = useState('2')
   const [maxHeight, setMaxHeight] = useState('0')
   const [autoTag, setAutoTag] = useState(false)
   const [rules, setRules] = useState('')
+  const [savedRules, setSavedRules] = useState('')
+  const [rulesDirty, setRulesDirty] = useState(false)
+  const [rulesError, setRulesError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [pluginToken, setPluginToken] = useState('')
   const [tokenVisible, setTokenVisible] = useState(false)
   const [tokenLoading, setTokenLoading] = useState(true)
   const [tokenRotating, setTokenRotating] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
   const [tokenCopied, setTokenCopied] = useState(false)
 
   useEffect(() => {
     if (!settings) return
-    setConcurrency(String(settings.concurrency ?? 2))
+    setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
     setMaxHeight(String(settings.max_height ?? 0))
     setAutoTag(Boolean(settings.auto_tag))
   }, [settings])
+
+  useEffect(() => {
+    let alive = true
+    api
+      .rules()
+      .then((res) => {
+        if (!alive) return
+        const pretty = JSON.stringify(res, null, 2)
+        setRules(pretty)
+        setSavedRules(pretty)
+        setRulesDirty(false)
+        setRulesError(null)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -71,39 +124,167 @@ export function SettingsPage({
     }
   }, [])
 
+  const settingsDirty = useMemo(() => {
+    if (!settings) return false
+    const origConc = String(settings.concurrent_downloads ?? settings.concurrency ?? 2)
+    const origHeight = String(settings.max_height ?? 0)
+    const origAutoTag = Boolean(settings.auto_tag)
+    return (
+      concurrency !== origConc ||
+      maxHeight !== origHeight ||
+      autoTag !== origAutoTag
+    )
+  }, [settings, concurrency, maxHeight, autoTag])
+
+  const isDirty = settingsDirty || rulesDirty
+
   const copyPluginToken = async () => {
     if (!pluginToken) return
-    await navigator.clipboard.writeText(pluginToken)
-    setTokenCopied(true)
-    window.setTimeout(() => setTokenCopied(false), 1800)
+    const ok = await copyTextWithFallback(pluginToken)
+    if (ok) {
+      setTokenCopied(true)
+      toast.success('已复制插件 API Token')
+      window.setTimeout(() => setTokenCopied(false), 1800)
+    } else {
+      toast.error('复制失败，请手动选中 Token 复制')
+    }
   }
 
   const rotatePluginToken = async () => {
-    if (
-      !window.confirm(
-        '重新生成后，已安装插件中的旧 Token 将立即失效。确定继续？'
-      )
-    ) {
-      return
-    }
     setTokenRotating(true)
     try {
       const { token } = await api.rotateApiToken()
       setPluginToken(token)
       setTokenVisible(true)
       setTokenCopied(false)
+      setConfirmRotate(false)
+      toast.success('已生成新的 API Token，旧 Token 已失效')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '重新生成 Token 失败')
     } finally {
       setTokenRotating(false)
+    }
+  }
+
+  const formatRulesJson = () => {
+    try {
+      const parsed = JSON.parse(rules)
+      setRules(JSON.stringify(parsed, null, 2))
+      setRulesError(null)
+    } catch {
+      setRulesError('归类规则不是有效的 JSON 格式，无法格式化')
+    }
+  }
+
+  const resetChanges = () => {
+    if (settings) {
+      setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
+      setMaxHeight(String(settings.max_height ?? 0))
+      setAutoTag(Boolean(settings.auto_tag))
+    }
+    setRules(savedRules)
+    setRulesDirty(false)
+    setRulesError(null)
+    setSaveError(null)
+  }
+
+  const handleSave = async () => {
+    setRulesError(null)
+    setSaveError(null)
+    if (rulesDirty) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(rules)
+      } catch {
+        setRulesError('归类规则不是有效的 JSON 格式')
+        return
+      }
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        !('categories' in parsed)
+      ) {
+        setRulesError('规则 JSON 必须是一个包含 categories 的对象')
+        return
+      }
+      try {
+        await api.saveRules(parsed)
+        const pretty = JSON.stringify(parsed, null, 2)
+        setRules(pretty)
+        setSavedRules(pretty)
+        setRulesDirty(false)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '保存规则失败'
+        setRulesError(msg)
+        toast.error(msg)
+        return
+      }
+    }
+    const parsedConcurrency = Number(concurrency)
+    const parsedMaxHeight = Number(maxHeight)
+    try {
+      await onSave({
+        concurrent_downloads: Number.isFinite(parsedConcurrency)
+          ? Math.max(1, Math.min(8, Math.trunc(parsedConcurrency)))
+          : 1,
+        max_height: Number.isFinite(parsedMaxHeight)
+          ? Math.max(0, Math.trunc(parsedMaxHeight))
+          : 0,
+        auto_tag: autoTag,
+      })
+      toast.success('设置已保存')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '保存设置失败，请重试'
+      setSaveError(msg)
+      toast.error(msg)
     }
   }
 
   const cookiesPresent = settings?.cookies_present
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-4">
+    <div className="grid w-full gap-4 pb-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-tight">设置</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            管理下载并发、自动归类规则与浏览器插件认证
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {isDirty ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 gap-1.5"
+              disabled={busy}
+              onClick={resetChanges}
+            >
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant={isDirty ? 'default' : 'secondary'}
+            className={cn(
+              'h-9 gap-1.5',
+              !isDirty && 'border border-border text-muted-foreground',
+            )}
+            disabled={!isDirty || busy}
+            onClick={() => void handleSave()}
+          >
+            <Save className="size-3.5" />
+            {busy ? '保存中…' : '保存设置'}
+          </Button>
+        </div>
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">下载</CardTitle>
+          <CardTitle className="text-[15px]">下载</CardTitle>
           <CardDescription>yt-dlp 抓取与并发设置</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -118,9 +299,10 @@ export function SettingsPage({
                 value={concurrency}
                 onChange={(e) => setConcurrency(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">范围 1–8，默认 2</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="set-h">最大高度 (0 = 原始)</Label>
+              <Label htmlFor="set-h">最大高度</Label>
               <Input
                 id="set-h"
                 type="number"
@@ -128,40 +310,43 @@ export function SettingsPage({
                 value={maxHeight}
                 onChange={(e) => setMaxHeight(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                单位像素 px，0 = 保持原始分辨率
+              </p>
             </div>
           </div>
 
           <Separator />
 
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-3">
               <Label className="text-sm">X 登录 Cookie</Label>
-              <p className="text-xs text-muted-foreground">
-                用于抓取需要登录的内容
-              </p>
+              <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
+                {cookiesPresent ? '已配置' : '未配置'}
+              </Badge>
             </div>
-            <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
-              {cookiesPresent ? '已配置' : '未配置'}
-            </Badge>
+            <p className="text-xs text-muted-foreground">
+              将 Netscape 格式 Cookie 放入 <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[11px]">config/cookies.txt</code>，用于抓取需要登录的内容
+            </p>
           </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">自动归类</CardTitle>
+          <CardTitle className="text-[15px]">自动归类</CardTitle>
           <CardDescription>
-            下载完成后自动使用模型为推文生成标签
+            下载完成后按关键词规则自动为推文生成标签
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
             <div className="space-y-0.5">
               <Label htmlFor="set-autotag" className="text-sm">
                 启用自动归类
               </Label>
               <p className="text-xs text-muted-foreground">
-                新推文入库后立即打标签
+                新推文入库后立即按规则打标签
               </p>
             </div>
             <Switch
@@ -172,26 +357,47 @@ export function SettingsPage({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="set-rules">归类规则</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="set-rules">归类规则（JSON）</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                onClick={formatRulesJson}
+              >
+                格式化 JSON
+              </Button>
+            </div>
             <Textarea
               id="set-rules"
-              rows={6}
+              rows={12}
               value={rules}
-              onChange={(e) => setRules(e.target.value)}
-              placeholder="每行一条规则，例如：包含「Rust」→ 编程"
-              className="text-xs"
+              onChange={(e) => {
+                setRules(e.target.value)
+                setRulesDirty(e.target.value !== savedRules)
+                setRulesError(null)
+              }}
+              placeholder='{"version": 1, "categories": {"AI": {"color": "#8b5cf6", "keywords": ["llm"]}}}'
+              className="field-sizing-fixed min-h-[280px] max-h-[520px] resize-y font-mono text-xs leading-6"
             />
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Sparkles className="size-3.5" />
-              留空则仅依赖模型自动判断
-            </p>
+            {rulesError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {rulesError}
+              </p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Sparkles className="size-3.5 shrink-0" />
+                JSON 格式的分类与关键词规则（需包含 categories 字段）
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm">
+          <CardTitle className="flex items-center gap-2 text-[15px]">
             <KeyRound className="size-4" />
             浏览器插件
           </CardTitle>
@@ -207,7 +413,7 @@ export function SettingsPage({
                 支持 Chrome 与 Edge，下载 ZIP 后解压并加载已解压的扩展程序
               </p>
             </div>
-            <Button asChild variant="outline" className="shrink-0 gap-1.5">
+            <Button asChild variant="outline" className="h-9 shrink-0 gap-1.5">
               <a href={api.pluginDownloadUrl()} download>
                 <Download />
                 下载插件
@@ -247,7 +453,7 @@ export function SettingsPage({
                 <Button
                   type="button"
                   variant="outline"
-                  className="gap-1.5"
+                  className="h-9 gap-1.5"
                   onClick={() => void copyPluginToken()}
                   disabled={tokenLoading || !pluginToken}
                 >
@@ -257,8 +463,8 @@ export function SettingsPage({
                 <Button
                   type="button"
                   variant="outline"
-                  className="gap-1.5"
-                  onClick={() => void rotatePluginToken()}
+                  className="h-9 gap-1.5"
+                  onClick={() => setConfirmRotate(true)}
                   disabled={tokenLoading || tokenRotating}
                 >
                   <RefreshCw className={tokenRotating ? 'animate-spin' : undefined} />
@@ -273,22 +479,62 @@ export function SettingsPage({
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
-        <Button
-          className="gap-1.5"
-          disabled={busy}
-          onClick={() =>
-            onSave({
-              concurrency: Number(concurrency) || 1,
-              max_height: Number(maxHeight) || 0,
-              auto_tag: autoTag,
-            })
-          }
-        >
-          <Save />
-          保存设置
-        </Button>
-      </div>
+      {/* Sticky unsaved banner — only appears when changes or errors exist */}
+      {isDirty || saveError ? (
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-md">
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span
+              className={cn(
+                'size-2 shrink-0 rounded-full',
+                saveError ? 'bg-destructive' : 'bg-primary',
+              )}
+            />
+            <span
+              className={cn(
+                'truncate',
+                saveError ? 'text-destructive' : 'text-foreground',
+              )}
+            >
+              {saveError ?? '有未保存的更改'}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {isDirty ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-1.5"
+                disabled={busy}
+                onClick={resetChanges}
+              >
+                <RotateCcw className="size-3.5" />
+                重置
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              className="h-9 gap-1.5"
+              disabled={!isDirty || busy}
+              onClick={() => void handleSave()}
+            >
+              <Save className="size-3.5" />
+              {busy ? '保存中…' : '保存设置'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmRotate}
+        onOpenChange={setConfirmRotate}
+        title="重新生成插件 API Token？"
+        description="重新生成后，已安装浏览器插件和脚本中的旧 Token 将立即失效，需要重新配置。"
+        confirmLabel="确定重新生成"
+        variant="destructive"
+        busy={tokenRotating}
+        onConfirm={rotatePluginToken}
+      />
     </div>
   )
 }

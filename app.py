@@ -12,6 +12,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
 from core import db, downloader, jobs, tagger, storage
 from core.ratelimit import SlidingWindowLimiter, TTLCache
@@ -71,7 +72,7 @@ def _startup() -> None:
     # Re-run anything that was mid-flight when the process stopped.
     if db.requeue_stale_jobs():
         for job in db.query("SELECT id, url FROM jobs WHERE status='queued'"):
-            jobs.runner.submit(job["url"])
+            jobs.runner.enqueue_existing(job["id"], job["url"])
 
 
 # ---------------------------------------------------------------- serialisation
@@ -91,6 +92,7 @@ def post_payload(row, media_rows=None, tags=None) -> dict:
         items.append(m)
     videos = [m for m in items if m["kind"] == "video"]
     images = [m for m in items if m["kind"] == "image"]
+    size_bytes = sum(m.get("filesize") or 0 for m in items)
     return {
         **post,
         "author_avatar": storage.url(post.get("author_avatar")),
@@ -100,7 +102,8 @@ def post_payload(row, media_rows=None, tags=None) -> dict:
         "videos": videos,
         "images": images,
         "has_video": bool(videos),
-        "size_bytes": sum(m.get("filesize") or 0 for m in items),
+        "total_size": post.get("total_size") if post.get("total_size") is not None else size_bytes,
+        "size_bytes": size_bytes,
     }
 
 
@@ -133,15 +136,16 @@ def healthz():
 # JSON endpoints, so scrapers can't hammer the feed or re-query the DB non-stop.
 PUBLIC_LIMITER = SlidingWindowLimiter()
 PUBLIC_CACHE = TTLCache()
+jobs.runner.on_post_ready = PUBLIC_CACHE.clear
 
 
-def _public_rate_limit(path: str) -> tuple[int, float]:
-    """Return ``(request_limit, window_seconds)`` for an anonymous request."""
+def _public_rate_limit(path: str) -> tuple[str, int, float]:
+    """Return ``(bucket, request_limit, window_seconds)`` for an anonymous request."""
     if path.endswith("/download"):
-        return 10, 60.0   # zip packaging is the most expensive path
+        return "download", 10, 60.0   # zip packaging is the most expensive path
     if path.startswith("/media/"):
-        return 600, 60.0  # media files: one page can load many images
-    return 120, 60.0      # public JSON list/detail/tags
+        return "media", 600, 60.0     # media files: one page can load many images
+    return "public", 120, 60.0        # public JSON list/detail/tags
 
 
 def _client_ip(request: Request) -> str:
@@ -190,8 +194,8 @@ async def auth_middleware(request: Request, call_next):
     # view media files (GET/HEAD only). Rate-limit by client IP and stamp the
     # responses with cache headers so browsers/CDN don't re-fetch everything.
     if (path.startswith("/public/") or path.startswith("/media/")) and request.method in ("GET", "HEAD"):
-        limit, window = _public_rate_limit(path)
-        allowed, retry = PUBLIC_LIMITER.allow(_client_ip(request), limit, window)
+        bucket, limit, window = _public_rate_limit(path)
+        allowed, retry = PUBLIC_LIMITER.allow(f"{bucket}:{_client_ip(request)}", limit, window)
         if not allowed:
             return JSONResponse(
                 {"detail": "请求过于频繁，请稍后再试"},
@@ -328,10 +332,12 @@ def create_download(payload: dict = Body(...)):
     if not urls:
         raise HTTPException(400, "请提供至少一个推文链接")
 
+    raw_auto_tag = payload.get("auto_tag")
+    auto_tag_override = bool(raw_auto_tag) if raw_auto_tag is not None else None
     accepted, rejected = [], []
     for url in urls:
         if downloader.parse_tweet_id(url):
-            accepted.append(jobs.runner.submit(url))
+            accepted.append(jobs.runner.submit(url, auto_tag=auto_tag_override))
         else:
             rejected.append(url)
     return {"queued": len(accepted), "job_ids": accepted, "rejected": rejected}
@@ -398,16 +404,22 @@ def _query_posts(
     }[sort]
 
     total = db.query_one(f"SELECT COUNT(*) c FROM posts p{clause}", params)["c"]
-    rows = db.query(
-        f"""
-        SELECT p.*, COALESCE((SELECT SUM(m.filesize) FROM media m
-                              WHERE m.post_id = p.id), 0) AS total_size
-        FROM posts p{clause}
-        ORDER BY {order}
-        LIMIT ? OFFSET ?
-        """,
-        (*params, limit, offset),
-    )
+    if sort == "size":
+        rows = db.query(
+            f"""
+            SELECT p.*, COALESCE((SELECT SUM(m.filesize) FROM media m
+                                  WHERE m.post_id = p.id), 0) AS total_size
+            FROM posts p{clause}
+            ORDER BY {order}
+            LIMIT ? OFFSET ?
+            """,
+            (*params, limit, offset),
+        )
+    else:
+        rows = db.query(
+            f"SELECT p.* FROM posts p{clause} ORDER BY {order} LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        )
     ids = [r["id"] for r in rows]
     tag_map: dict[str, list[str]] = {i: [] for i in ids}
     media_map: dict[str, list] = {i: [] for i in ids}
@@ -509,6 +521,7 @@ def retag_post(post_id: str):
     if not db.get_post(post_id):
         raise HTTPException(404, "推文不存在")
     tags = jobs.apply_auto_tags(post_id)
+    PUBLIC_CACHE.clear()
     return {"tags": tags}
 
 
@@ -517,6 +530,7 @@ def retag_all():
     ids = [r["id"] for r in db.query("SELECT id FROM posts")]
     for post_id in ids:
         jobs.apply_auto_tags(post_id)
+    PUBLIC_CACHE.clear()
     return {"retagged": len(ids)}
 
 
@@ -545,19 +559,21 @@ def delete_post(post_id: str, delete_files: bool = True):
     db.execute("DELETE FROM posts WHERE id=?", (post_id,))
     if delete_files:
         shutil.rmtree(MEDIA_DIR / post_id, ignore_errors=True)
+    PUBLIC_CACHE.clear()
     return {"deleted": post_id}
 
 
 def _download_post(post_id: str, require_ready: bool = False):
-    with tempfile.TemporaryDirectory(prefix="xboard-export-") as directory:
-        return _download_post_bundle(post_id, require_ready, Path(directory))
+    temp_dir = Path(tempfile.mkdtemp(prefix="xboard-export-"))
+    try:
+        return _download_post_bundle(post_id, require_ready, temp_dir)
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
 
 
 def _download_post_bundle(post_id: str, require_ready: bool, temp_dir: Path):
-    """Download all media files (images/video/audio) for a post as a single file.
-
-    Single media file is returned as-is; multiple files are zipped.
-    """
+    """Download all media files (images/video/audio) for a post as a zip archive."""
     row = db.get_post(post_id)
     if not row:
         raise HTTPException(404, "推文不存在")
@@ -630,21 +646,21 @@ def _download_post_bundle(post_id: str, require_ready: bool, temp_dir: Path):
     lines.append(text if text else "(无正文)")
     info_text = "\n".join(lines) + "\n"
 
-    # Always package into a zip so the tweet text travels with the media
-    # (single media file is no longer returned bare).
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("tweet.txt", info_text)
-        for f in files:
-            zf.write(f, arcname=f.name)
-    buf.seek(0)
-
+    # Always package into a zip on disk so large videos stream without OOM,
+    # and store pre-compressed media with ZIP_STORED to avoid wasted CPU.
     zipname = f"{safe_base}.zip"
+    zip_path = temp_dir / zipname
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("tweet.txt", info_text, compress_type=zipfile.ZIP_DEFLATED)
+        for f in files:
+            zf.write(f, arcname=f.name, compress_type=zipfile.ZIP_STORED)
+
     disposition = f"attachment; filename*=UTF-8''{quote(zipname)}"
-    return Response(
-        content=buf.getvalue(),
+    return FileResponse(
+        path=str(zip_path),
         media_type="application/zip",
         headers={"Content-Disposition": disposition},
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
     )
 
 
@@ -678,6 +694,7 @@ def bulk(payload: dict = Body(...)):
             jobs.apply_auto_tags(post_id)
     else:
         raise HTTPException(400, f"未知操作: {action}")
+    PUBLIC_CACHE.clear()
     return {"ok": True, "affected": len(ids)}
 
 
@@ -738,12 +755,14 @@ def create_tag(payload: dict = Body(...)):
     if not name:
         raise HTTPException(400, "标签名不能为空")
     tag_id = db.ensure_tag(name, "manual", payload.get("color"))
+    PUBLIC_CACHE.clear()
     return {"id": tag_id, "name": name}
 
 
 @app.delete("/api/tags/{tag_id}")
 def remove_tag(tag_id: int):
     db.delete_tag(tag_id)
+    PUBLIC_CACHE.clear()
     return {"deleted": tag_id}
 
 
@@ -751,10 +770,19 @@ def remove_tag(tag_id: int):
 def rename_tag(payload: dict = Body(...)):
     old = (payload.get("old") or "").strip()
     new = (payload.get("new") or "").strip()
+    color = (payload.get("color") or "").strip() or None
     if not old or not new:
         raise HTTPException(400, "需要 old 和 new")
-    db.execute("UPDATE tags SET name=? WHERE name=?", (new, old))
-    return {"renamed": [old, new]}
+    if color:
+        cur = db.execute(
+            "UPDATE tags SET name=?, color=? WHERE name=?", (new, color, old)
+        )
+    else:
+        cur = db.execute("UPDATE tags SET name=? WHERE name=?", (new, old))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "该标签尚未创建或属于归类规则预设，请在设置中修改")
+    PUBLIC_CACHE.clear()
+    return {"renamed": [old, new], "color": color}
 
 
 # ---------------------------------------------------------------- settings / rules
@@ -771,7 +799,9 @@ def get_settings():
 def post_settings(payload: dict = Body(...)):
     if payload.get("llm_api_key") == "***":
         payload.pop("llm_api_key")
-    return save_settings(payload)
+    saved = save_settings(payload)
+    saved["cookies_present"] = COOKIES_PATH.exists() and COOKIES_PATH.stat().st_size > 0
+    return saved
 
 
 @app.get("/api/rules")
@@ -785,28 +815,45 @@ def post_rules(payload: dict = Body(...)):
     if "categories" not in rules:
         raise HTTPException(400, "规则必须包含 categories")
     tagger.save_rules(rules)
+    PUBLIC_CACHE.clear()
     return {"ok": True, "categories": len(rules["categories"])}
 
 
 @app.get("/api/stats")
 def stats():
-    post_count = db.query_one("SELECT COUNT(*) c FROM posts")["c"]
-    ready = db.query_one("SELECT COUNT(*) c FROM posts WHERE status='ready'")["c"]
-    failed = db.query_one("SELECT COUNT(*) c FROM posts WHERE status='failed'")["c"]
-    size = db.query_one("SELECT COALESCE(SUM(filesize),0) c FROM media")["c"]
-    videos = db.query_one(
-        "SELECT COUNT(DISTINCT post_id) c FROM media WHERE kind='video'"
-    )["c"]
-    images = db.query_one("SELECT COUNT(*) c FROM media WHERE kind='image'")["c"]
+    post_stats = db.query_one(
+        """
+        SELECT
+            COUNT(*) AS posts,
+            COALESCE(SUM(CASE WHEN status='ready' THEN 1 ELSE 0 END), 0) AS ready,
+            COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END), 0) AS failed,
+            MAX(added_at) AS last_added
+        FROM posts
+        """
+    )
+    media_stats = db.query_one(
+        """
+        SELECT
+            COALESCE(SUM(filesize), 0) AS size,
+            COUNT(DISTINCT CASE WHEN kind='video' THEN post_id END) AS videos,
+            COALESCE(SUM(CASE WHEN kind='image' THEN 1 ELSE 0 END), 0) AS images
+        FROM media
+        """
+    )
     queued = db.query_one(
         "SELECT COUNT(*) c FROM jobs WHERE status IN ('queued','running')"
     )["c"]
-    latest = db.query_one("SELECT MAX(added_at) c FROM posts")["c"]
+    tag_count = db.query_one("SELECT COUNT(*) c FROM tags")["c"]
     return {
-        "posts": post_count, "ready": ready, "failed": failed,
-        "videos": videos, "images": images, "size": size,
-        "pending_jobs": queued, "tags": len(db.tag_counts()),
-        "last_added": latest,
+        "posts": post_stats["posts"],
+        "ready": post_stats["ready"],
+        "failed": post_stats["failed"],
+        "videos": media_stats["videos"],
+        "images": media_stats["images"],
+        "size": media_stats["size"],
+        "pending_jobs": queued,
+        "tags": tag_count,
+        "last_added": post_stats["last_added"],
         "disk_free": shutil.disk_usage(MEDIA_DIR).free,
     }
 

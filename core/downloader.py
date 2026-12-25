@@ -9,8 +9,9 @@ Two sources are combined:
 """
 from __future__ import annotations
 
-import json
+from datetime import datetime, timezone
 import hashlib
+import json
 import re
 import urllib.error
 import urllib.parse
@@ -22,7 +23,11 @@ from .config import MEDIA_DIR, USER_AGENT
 TWEET_ID_RE = re.compile(
     r"https://(?:www\.)?(?:twitter\.com|x\.com)/[^/?#]+/status(?:es)?/(\d+)(?:[/?#].*)?$"
 )
+FXTWITTER_URL = "https://api.fxtwitter.com/i/status/{tid}"
+VXTWITTER_URL = "https://api.vxtwitter.com/i/status/{tid}"
 SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result?id={tid}&token=a"
+API_USER_AGENT = "XBoard/1.0"
+VIDEO_DIM_RE = re.compile(r"/(\d+)x(\d+)/")
 
 # X Premium "Note" (long-form) tweets are truncated to ~280 chars on the
 # syndication endpoint; the full body lives in ``note_tweet``. We fetch it via
@@ -115,17 +120,178 @@ def parse_tweet_id(url: str) -> str | None:
     return None
 
 
-def _http_get(url: str, timeout: int = 30) -> bytes:
+def _http_get(url: str, timeout: int = 30, user_agent: str = USER_AGENT) -> bytes:
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": USER_AGENT,
+            "User-Agent": user_agent,
             "Accept": "application/json,image/*,*/*",
             "Accept-Language": "en-US,en;q=0.9",
         },
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
+
+
+def _iso_from_timestamp(ts) -> str | None:
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        return None
+    try:
+        return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _parse_fxtwitter_payload(tweet_id: str, data: dict) -> dict | None:
+    tw = data.get("tweet") or {}
+    if not tw or (not tw.get("text") and not tw.get("author") and not tw.get("media")):
+        return None
+    author = tw.get("author") or {}
+    media_obj = tw.get("media") or {}
+    raw_media = media_obj.get("all") or (
+        (media_obj.get("photos") or []) + (media_obj.get("videos") or [])
+    )
+
+    details: list[dict] = []
+    duration = None
+    poster = None
+    for item in raw_media:
+        if not isinstance(item, dict):
+            continue
+        mtype = item.get("type")
+        if mtype == "photo" and item.get("url"):
+            details.append({
+                "kind": "image",
+                "url": item["url"],
+                "width": item.get("width"),
+                "height": item.get("height"),
+            })
+        elif mtype in ("video", "gif"):
+            variants = item.get("variants") or []
+            mp4s = [
+                v for v in variants
+                if isinstance(v, dict) and v.get("content_type") == "video/mp4" and v.get("url")
+            ]
+            best_url = (
+                sorted(mp4s, key=lambda v: v.get("bitrate", 0))[-1]["url"]
+                if mp4s
+                else item.get("url")
+            )
+            thumb = item.get("thumbnail_url")
+            dur = item.get("duration")
+            if duration is None and isinstance(dur, (int, float)) and not isinstance(dur, bool):
+                duration = round(dur, 2)
+            if poster is None and thumb:
+                poster = thumb
+            if best_url:
+                details.append({
+                    "kind": "video",
+                    "url": best_url,
+                    "poster": thumb,
+                    "duration_ms": int(dur * 1000) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None,
+                    "width": item.get("width"),
+                    "height": item.get("height"),
+                    "variants": variants,
+                })
+
+    verification = author.get("verification") or {}
+    return {
+        "id": tweet_id,
+        "url": f"https://x.com/i/status/{tweet_id}",
+        "text": tw.get("text") or "",
+        "lang": tw.get("lang"),
+        "created_at": _iso_from_timestamp(tw.get("created_timestamp")) or tw.get("created_at"),
+        "favorite_count": tw.get("likes") or 0,
+        "reply_count": tw.get("replies") or 0,
+        "author_name": author.get("name"),
+        "author_handle": author.get("screen_name"),
+        "author_avatar": author.get("avatar_url"),
+        "author_verified": bool(verification.get("verified")),
+        "duration": duration,
+        "poster_url": poster,
+        "media": details,
+    }
+
+
+def _parse_vxtwitter_payload(tweet_id: str, data: dict) -> dict | None:
+    if not data or (
+        not data.get("text")
+        and not data.get("user_screen_name")
+        and not data.get("media_extended")
+    ):
+        return None
+
+    details: list[dict] = []
+    duration = None
+    poster = None
+    for item in data.get("media_extended") or []:
+        if not isinstance(item, dict):
+            continue
+        mtype = item.get("type")
+        size = item.get("size") or {}
+        if mtype == "image" and item.get("url"):
+            details.append({
+                "kind": "image",
+                "url": item["url"],
+                "width": size.get("width"),
+                "height": size.get("height"),
+            })
+        elif mtype in ("video", "gif") and item.get("url"):
+            dur_ms = item.get("duration_millis")
+            thumb = item.get("thumbnail_url")
+            if duration is None and isinstance(dur_ms, (int, float)) and not isinstance(dur_ms, bool):
+                duration = round(dur_ms / 1000, 2)
+            if poster is None and thumb:
+                poster = thumb
+            details.append({
+                "kind": "video",
+                "url": item["url"],
+                "poster": thumb,
+                "duration_ms": dur_ms,
+                "width": size.get("width"),
+                "height": size.get("height"),
+            })
+
+    return {
+        "id": tweet_id,
+        "url": f"https://x.com/i/status/{tweet_id}",
+        "text": data.get("text") or "",
+        "lang": data.get("lang"),
+        "created_at": _iso_from_timestamp(data.get("date_epoch")) or data.get("date"),
+        "favorite_count": data.get("likes") or 0,
+        "reply_count": data.get("replies") or 0,
+        "author_name": data.get("user_name"),
+        "author_handle": data.get("user_screen_name"),
+        "author_avatar": data.get("user_profile_image_url"),
+        "author_verified": False,
+        "duration": duration,
+        "poster_url": poster,
+        "media": details,
+    }
+
+
+def _fetch_fxtwitter_meta(tweet_id: str) -> dict | None:
+    try:
+        raw = _http_get(
+            FXTWITTER_URL.format(tid=tweet_id), timeout=20, user_agent=API_USER_AGENT
+        )
+        if not raw:
+            return None
+        return _parse_fxtwitter_payload(tweet_id, json.loads(raw))
+    except Exception:  # noqa: BLE001 - try next metadata source
+        return None
+
+
+def _fetch_vxtwitter_meta(tweet_id: str) -> dict | None:
+    try:
+        raw = _http_get(
+            VXTWITTER_URL.format(tid=tweet_id), timeout=20, user_agent=API_USER_AGENT
+        )
+        if not raw:
+            return None
+        return _parse_vxtwitter_payload(tweet_id, json.loads(raw))
+    except Exception:  # noqa: BLE001 - try next metadata source
+        return None
 
 
 def _fetch_note_full_text(tweet_id: str) -> str | None:
@@ -188,17 +354,12 @@ def _fetch_note_full_text(tweet_id: str) -> str | None:
         return None
 
 
-def fetch_tweet_meta(tweet_id: str) -> dict | None:
-    """Return normalised tweet metadata, or None when unavailable."""
+def _fetch_syndication_meta(tweet_id: str) -> dict | None:
+    """Fetch tweet metadata from Twitter's legacy public syndication endpoint."""
     try:
         raw = _http_get(SYNDICATION_URL.format(tid=tweet_id))
-    except urllib.error.HTTPError as exc:
-        if exc.code in (400, 403, 404):
-            # tweet deleted, protected, or id malformed -> let yt-dlp try instead
-            return None
-        raise DownloadError(f"推文元数据请求失败: HTTP {exc.code}") from exc
-    except Exception as exc:  # noqa: BLE001
-        raise DownloadError(f"推文元数据请求失败: {exc}") from exc
+    except Exception:  # noqa: BLE001 - fall back to next source / yt-dlp
+        return None
 
     if not raw:
         return None
@@ -278,6 +439,15 @@ def fetch_tweet_meta(tweet_id: str) -> dict | None:
     }
 
 
+def fetch_tweet_meta(tweet_id: str) -> dict | None:
+    """Return normalised tweet metadata, trying fxtwitter -> vxtwitter -> syndication."""
+    for fetcher in (_fetch_fxtwitter_meta, _fetch_vxtwitter_meta, _fetch_syndication_meta):
+        meta = fetcher(tweet_id)
+        if meta:
+            return meta
+    return None
+
+
 def _pick_downloaded_file(info: dict, dest_dir: Path) -> Path | None:
     """从 yt-dlp 的返回值里挑出真正落盘的文件。
 
@@ -306,9 +476,9 @@ def _pick_downloaded_file(info: dict, dest_dir: Path) -> Path | None:
 
 
 def _media_relative(path: Path) -> str:
-    """媒体文件的库内相对路径；越界（含符号链接逃逸）直接报错。"""
+    """媒体文件的库内相对路径（统一 POSIX 斜杠）；越界直接报错。"""
     try:
-        return str(path.resolve().relative_to(MEDIA_DIR.resolve()))
+        return path.resolve().relative_to(MEDIA_DIR.resolve()).as_posix()
     except ValueError as exc:
         raise DownloadError(f"下载文件不在媒体目录内: {path}") from exc
 
@@ -359,7 +529,8 @@ def download_video(meta: dict, dest_dir: Path, settings: dict,
 
     dest_dir.mkdir(parents=True, exist_ok=True)
     url = meta["url"]
-    max_height = int(settings.get("max_height") or 1080)
+    raw_height = settings.get("max_height")
+    max_height = 1080 if raw_height is None else max(0, int(raw_height))
 
     def hook(status: dict) -> None:
         if not progress_cb:
@@ -375,8 +546,12 @@ def download_video(meta: dict, dest_dir: Path, settings: dict,
             progress_cb(1.0, "转码 / 合并")
 
     fmt = (
-        f"bestvideo[height<=?{max_height}]+bestaudio/"
-        f"best[height<=?{max_height}]/best"
+        "bestvideo+bestaudio/best"
+        if max_height == 0
+        else (
+            f"bestvideo[height<=?{max_height}]+bestaudio/"
+            f"best[height<=?{max_height}]/best"
+        )
     )
     opts = {
         "outtmpl": str(dest_dir / "video.%(ext)s"),
@@ -422,7 +597,72 @@ def download_video(meta: dict, dest_dir: Path, settings: dict,
     }
 
 
-def download_photos(meta: dict, dest_dir: Path, limit: int = 8) -> tuple[list[dict], list[str]]:
+def download_video_direct(meta: dict, dest_dir: Path, settings: dict,
+                          progress_cb=None) -> dict:
+    """Fallback direct MP4 download when yt-dlp fails on a tweet with known video metadata."""
+    raw_height = settings.get("max_height")
+    max_height = 1080 if raw_height is None else max(0, int(raw_height))
+
+    video_item = next(
+        (m for m in (meta.get("media") or []) if m.get("kind") == "video"),
+        None,
+    )
+    selected_url = None
+    if video_item:
+        mp4s = []
+        for v in video_item.get("variants") or []:
+            if not isinstance(v, dict):
+                continue
+            ctype = v.get("content_type") or v.get("type")
+            vurl = v.get("url") or v.get("src")
+            if ctype == "video/mp4" and vurl:
+                dim = VIDEO_DIM_RE.search(vurl)
+                height = int(dim.group(2)) if dim else None
+                mp4s.append((v.get("bitrate") or 0, height, vurl))
+        if mp4s:
+            eligible = (
+                [c for c in mp4s if c[1] is None or c[1] <= max_height]
+                if max_height > 0
+                else mp4s
+            )
+            pool = eligible or mp4s
+            selected_url = sorted(pool, key=lambda c: c[0])[-1][2]
+    if not selected_url:
+        selected_url, _ = best_video_url(meta)
+    if not selected_url:
+        raise DownloadError("未找到可直链下载的视频地址")
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / "video.mp4"
+    if progress_cb:
+        progress_cb(0.0, "直链下载视频")
+    try:
+        size = fetch_to_file(selected_url, dest)
+    except Exception as exc:  # noqa: BLE001
+        if dest.exists():
+            dest.unlink()
+        raise DownloadError(f"直链下载视频失败: {exc}") from exc
+    if size <= 0:
+        if dest.exists():
+            dest.unlink()
+        raise DownloadError("直链下载的视频文件为空")
+    if progress_cb:
+        progress_cb(1.0, "完成")
+
+    return {
+        "kind": "video",
+        "path": _media_relative(dest),
+        "mime": "video/mp4",
+        "width": video_item.get("width") if video_item else None,
+        "height": video_item.get("height") if video_item else None,
+        "duration": meta.get("duration"),
+        "filesize": size,
+        "ytdlp_id": meta.get("id"),
+        "extractor": "direct",
+    }
+
+
+def download_photos(meta: dict, dest_dir: Path, limit: int = 20) -> tuple[list[dict], list[str]]:
     dest_dir.mkdir(parents=True, exist_ok=True)
     saved: list[dict] = []
     failed: list[str] = []

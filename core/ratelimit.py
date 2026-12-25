@@ -20,19 +20,39 @@ from typing import Any
 
 
 class SlidingWindowLimiter:
-    """Sliding-window request counter per key (usually a client IP)."""
+    """Sliding-window request counter per key (usually ``<bucket>:<ip>``)."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_keys: int = 10_000) -> None:
         self._lock = threading.Lock()
         self._hits: dict[str, list[float]] = {}
+        self._windows: dict[str, float] = {}
+        self._max_keys = max(1, max_keys)
 
     def _prune(self, key: str, now: float, window: float) -> list[float]:
         keep = [t for t in self._hits.get(key, []) if now - t < window]
         if keep:
             self._hits[key] = keep
+            self._windows[key] = window
         else:
             self._hits.pop(key, None)
+            self._windows.pop(key, None)
         return keep
+
+    def _prune_all(self, now: float) -> None:
+        """Drop expired entries across all keys and cap total tracked keys."""
+        for k in list(self._hits):
+            window = self._windows.get(k, 60.0)
+            self._prune(k, now, window)
+        if len(self._hits) > self._max_keys:
+            # Evict keys whose latest hit is oldest so active clients stay tracked.
+            excess = len(self._hits) - self._max_keys
+            oldest_keys = sorted(
+                self._hits,
+                key=lambda k: self._hits[k][-1] if self._hits[k] else 0.0,
+            )[:excess]
+            for k in oldest_keys:
+                self._hits.pop(k, None)
+                self._windows.pop(k, None)
 
     def allow(self, key: str, limit: int, window: float) -> tuple[bool, int]:
         """Return ``(allowed, retry_after_seconds)``.
@@ -49,11 +69,15 @@ class SlidingWindowLimiter:
                 retry = max(1, int(window - (now - oldest)) + 1)
                 return False, retry
             self._hits.setdefault(key, []).append(now)
+            self._windows[key] = window
+            if len(self._hits) > self._max_keys:
+                self._prune_all(now)
             return True, 0
 
     def clear(self, key: str) -> None:
         with self._lock:
             self._hits.pop(key, None)
+            self._windows.pop(key, None)
 
 
 class TTLCache:

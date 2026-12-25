@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS posts (
     tagged_at        TEXT,
     added_at         TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_posts_status_created ON posts(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_status_added ON posts(status, added_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_author ON posts(author_handle);
+CREATE INDEX IF NOT EXISTS idx_posts_media_kind ON posts(media_kind);
 
 CREATE TABLE IF NOT EXISTS media (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +54,7 @@ CREATE TABLE IF NOT EXISTS media (
     position  INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_media_post ON media(post_id);
+CREATE INDEX IF NOT EXISTS idx_media_kind_post ON media(kind, post_id);
 
 CREATE TABLE IF NOT EXISTS tags (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +87,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_post_status ON jobs(post_id, status);
 """
 
 TAG_COLORS = [
@@ -100,6 +107,8 @@ def get_conn() -> sqlite3.Connection:
         conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=30000")
         conn.execute("PRAGMA foreign_keys=ON")
         _local.conn = conn
     return conn
@@ -285,6 +294,14 @@ def update_job(job_id: str, **fields: Any) -> None:
 
 def get_job(job_id: str) -> sqlite3.Row | None:
     return query_one("SELECT * FROM jobs WHERE id=?", (job_id,))
+
+
+def find_active_job_by_post(post_id: str) -> sqlite3.Row | None:
+    return query_one(
+        "SELECT * FROM jobs WHERE post_id=? AND status IN ('queued','running') "
+        "ORDER BY created_at DESC LIMIT 1",
+        (post_id,),
+    )
 
 
 def list_jobs(limit: int = 30) -> list[dict]:
