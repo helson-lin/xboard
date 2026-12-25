@@ -1,6 +1,6 @@
 # XBoard
 
-![XBoard 看板封面](docs/images/cover.webp)
+![XBoard 纯白公开画廊](docs/images/cover.webp)
 
 自托管的 X（Twitter）推文归档看板：粘贴推文链接 → yt-dlp 下载视频 / 抓取原图 →
 自动归类打标签 → 在网页里按标签、作者、媒体类型浏览。
@@ -17,19 +17,29 @@
 
 ## 截图
 
-| 看板（浅色） | 看板（深色） |
+| 公开画廊（深色） | 公开详情灯箱 |
 | --- | --- |
-| ![看板浅色](docs/images/board-light.webp) | ![看板深色](docs/images/board-dark.webp) |
+| ![公开画廊深色](docs/images/public-dark.webp) | ![公开详情灯箱](docs/images/public-detail.webp) |
 
-| 推文详情 | 分类管理 |
+| 命令搜索（Cmd/Ctrl+K） | 管理看板（浅色） |
 | --- | --- |
-| ![推文详情](docs/images/detail.webp) | ![分类管理](docs/images/tags.webp) |
+| ![命令搜索](docs/images/public-search.webp) | ![管理看板浅色](docs/images/board-light.webp) |
 
-| 任务队列 | 设置 |
+| 管理看板（深色） | 后台推文详情 |
 | --- | --- |
-| ![任务队列](docs/images/jobs.webp) | ![设置](docs/images/settings.webp) |
+| ![管理看板深色](docs/images/board-dark.webp) | ![后台推文详情](docs/images/detail.webp) |
 
-移动端（390×844）：![移动端看板](docs/images/mobile.webp)
+| 标签管理 | 下载任务队列 |
+| --- | --- |
+| ![标签管理](docs/images/tags.webp) | ![下载任务队列](docs/images/jobs.webp) |
+
+| 设置 | 管理员登录 |
+| --- | --- |
+| ![设置](docs/images/settings.webp) | ![管理员登录](docs/images/login.webp) |
+
+| 公开画廊（移动端 390×844） | 管理看板（移动端 390×844） |
+| --- | --- |
+| ![公开画廊移动端](docs/images/public-mobile.webp) | ![管理看板移动端](docs/images/mobile.webp) |
 
 ## 部署
 
