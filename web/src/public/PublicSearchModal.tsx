@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 
 import { isVideoMedia } from '@/lib/format'
 import type { Post, Tag } from '@/lib/types'
+import { useScrollLock } from '@/lib/useScrollLock'
 import { cn } from '@/lib/utils'
 
 const KINDS: { value: string | null; label: string; icon: typeof Layers }[] = [
@@ -39,17 +40,16 @@ export function PublicSearchModal({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
+  useScrollLock(open)
+
   useEffect(() => {
     if (!open) return
-    const prevOverflow = document.documentElement.style.overflow
-    document.documentElement.style.overflow = 'hidden'
     const timer = window.setTimeout(() => inputRef.current?.focus(), 40)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.documentElement.style.overflow = prevOverflow
       window.clearTimeout(timer)
       window.removeEventListener('keydown', onKey)
     }

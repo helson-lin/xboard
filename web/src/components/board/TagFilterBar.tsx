@@ -247,7 +247,7 @@ export function TagFilterBar({
                   <span
                     className={cn(
                       'font-mono text-[11px] tabular-nums',
-                      active ? 'opacity-80' : 'opacity-60',
+                      active ? 'text-primary-foreground/90' : 'text-subtle',
                     )}
                   >
                     {count}
@@ -271,7 +271,9 @@ export function TagFilterBar({
               <span
                 className={cn(
                   'font-mono text-[11px] tabular-nums',
-                  filters.tag === '__untagged__' ? 'opacity-80' : 'opacity-60',
+                  filters.tag === '__untagged__'
+                    ? 'text-primary-foreground/90'
+                    : 'text-subtle',
                 )}
               >
                 {untagged}

@@ -60,6 +60,7 @@ export function BoardPage({
 
   return (
     <div>
+      <h1 className="sr-only">推文归档看板</h1>
       {error ? (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />

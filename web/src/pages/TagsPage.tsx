@@ -75,7 +75,7 @@ export function TagsPage({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">标签</h2>
+          <h1 className="text-lg font-semibold tracking-tight">标签</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
             已创建 {dbTags.length} 个标签
             {presetTags.length > 0 ? `，另有 ${presetTags.length} 个归类规则预设` : ''}
@@ -108,7 +108,7 @@ export function TagsPage({
           )}
         >
           已创建
-          <span className="font-mono text-[11px] tabular-nums opacity-70">
+          <span className="font-mono text-[11px] tabular-nums text-subtle">
             {dbTags.length}
           </span>
         </button>
@@ -125,7 +125,7 @@ export function TagsPage({
           )}
         >
           规则预设
-          <span className="font-mono text-[11px] tabular-nums opacity-70">
+          <span className="font-mono text-[11px] tabular-nums text-subtle">
             {presetTags.length}
           </span>
         </button>

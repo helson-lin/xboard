@@ -95,7 +95,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       {/* Left Desktop Panel / Mobile Elevated Sheet */}
-      <section className="relative z-10 -mt-9 flex min-h-[calc(100svh-234px)] flex-1 flex-col justify-between rounded-t-[28px] border-t border-white/90 bg-background px-6 pb-6 shadow-[0_-14px_36px_rgba(31,30,28,0.12)] dark:border-white/[0.09] dark:shadow-[0_-16px_40px_rgba(0,0,0,0.6)] sm:min-h-[calc(100svh-274px)] lg:mt-0 lg:min-h-0 lg:w-[52%] lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:px-11 lg:py-8 lg:shadow-none dark:lg:bg-transparent">
+      <main className="relative z-10 -mt-9 flex min-h-[calc(100svh-234px)] flex-1 flex-col justify-between rounded-t-[28px] border-t border-white/90 bg-background px-6 pb-6 shadow-[0_-14px_36px_rgba(31,30,28,0.12)] dark:border-white/[0.09] dark:shadow-[0_-16px_40px_rgba(0,0,0,0.6)] sm:min-h-[calc(100svh-274px)] lg:mt-0 lg:min-h-0 lg:w-[52%] lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:px-11 lg:py-8 lg:shadow-none dark:lg:bg-transparent">
         {/* Desktop top bar */}
         <header className="hidden items-center justify-between lg:flex">
           <div className="flex items-center gap-2 text-foreground">
@@ -232,7 +232,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         <footer className="mt-6 text-center text-[11.5px] text-subtle lg:mt-0 lg:text-[12px]">
           会话仅保存在本地 Cookie · 自托管推文归档看板
         </footer>
-      </section>
+      </main>
 
       {/* Desktop Right Artwork Panel */}
       <aside className="hidden lg:block lg:h-svh lg:w-[48%] lg:p-3.5 lg:pl-0">

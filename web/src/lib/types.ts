@@ -109,6 +109,56 @@ export interface Settings {
   concurrent_downloads?: number
   concurrency?: number
   auto_tag?: boolean
+  public_require_auth?: boolean
+}
+
+export type TunnelProvider = 'cloudflared' | 'frpc'
+export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
+
+export interface TunnelConfig {
+  provider: TunnelProvider
+  auto_start: boolean
+  local_port: number
+  cf_mode: 'quick' | 'named'
+  cf_token: string
+  cf_public_url: string
+  cf_protocol: 'auto' | 'http2' | 'quic'
+  cf_binary_path: string
+  frp_mode: 'form' | 'toml'
+  frp_server_addr: string
+  frp_server_port: number
+  frp_auth_token: string
+  frp_proxy_name: string
+  frp_proxy_type: 'http' | 'https' | 'tcp'
+  frp_custom_domain: string
+  frp_remote_port: number
+  frp_public_url: string
+  frp_raw_toml: string
+  frp_binary_path: string
+  has_cf_token?: boolean
+  has_frp_token?: boolean
+}
+
+export interface TunnelBinaryInfo {
+  installed: boolean
+  path: string
+  installing: boolean
+}
+
+export interface TunnelStatus {
+  status: TunnelRunStatus
+  active_provider: TunnelProvider | null
+  pid: number | null
+  uptime_sec: number
+  public_url: string
+  error: string
+  logs: string[]
+  lan_urls: string[]
+  binaries: {
+    cloudflared: TunnelBinaryInfo
+    frpc: TunnelBinaryInfo
+  }
+  config: TunnelConfig
 }
 
 export type SortKey = 'new' | 'old' | 'added' | 'size' | 'duration'

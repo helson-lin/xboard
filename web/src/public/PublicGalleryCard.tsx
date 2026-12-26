@@ -228,7 +228,7 @@ function GalleryVideo({
           </span>
         </div>
       ) : (
-        <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-0.5 font-mono text-[9.5px] font-medium tracking-[0.12em] text-white uppercase backdrop-blur-md">
+        <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-0.5 font-mono text-[9.5px] font-medium tracking-[0.12em] text-white uppercase backdrop-blur-md">
           <span className="size-1.5 animate-pulse rounded-full bg-[#30d158]" />
           PREVIEW
         </span>
@@ -237,7 +237,7 @@ function GalleryVideo({
       {duration ? (
         <span
           className={cn(
-            'pointer-events-none absolute right-2.5 bottom-2.5 z-[3] rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-white backdrop-blur-md transition-opacity duration-200',
+            'pointer-events-none absolute right-2.5 bottom-2.5 z-[3] rounded-full bg-black/75 px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-white backdrop-blur-md transition-opacity duration-200',
             mode === 'wall' && 'opacity-0 sm:group-hover:opacity-100',
           )}
         >
@@ -376,7 +376,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
           {multiple ? (
             <span
               className={cn(
-                'pointer-events-none absolute top-2.5 right-2.5 z-[4] rounded-full bg-black/58 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white backdrop-blur-md transition-opacity duration-150 sm:px-2 sm:text-[10.5px] sm:group-hover:opacity-0',
+                'pointer-events-none absolute top-2.5 right-2.5 z-[4] rounded-full bg-black/75 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white backdrop-blur-md transition-opacity duration-150 sm:px-2 sm:text-[10.5px] sm:group-hover:opacity-0',
                 mode === 'wall' && 'opacity-0',
               )}
             >
@@ -388,7 +388,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
           {isTall && !itemIsVideo && !multiple ? (
             <span
               className={cn(
-                'pointer-events-none absolute right-2.5 bottom-2.5 z-[4] rounded-full bg-black/58 px-2 py-0.5 text-[10.5px] font-medium text-white backdrop-blur-md transition-opacity duration-200',
+                'pointer-events-none absolute right-2.5 bottom-2.5 z-[4] rounded-full bg-black/75 px-2 py-0.5 text-[10.5px] font-medium text-white backdrop-blur-md transition-opacity duration-200',
                 mode === 'wall' && 'opacity-0',
               )}
             >
@@ -598,7 +598,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               )}
               {dateLabel ? (
                 <>
-                  <span className="text-subtle/50">·</span>
+                  <span aria-hidden="true" className="text-subtle">·</span>
                   <span
                     className="shrink-0 tabular-nums text-subtle"
                     title={dateTitle}

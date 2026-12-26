@@ -146,7 +146,7 @@ export function AppTopbar({
                         'font-mono text-[11px] tabular-nums',
                         item.key === 'jobs'
                           ? 'rounded-full bg-primary px-1.5 py-0.5 font-medium text-primary-foreground'
-                          : 'opacity-70',
+                          : 'text-subtle',
                       )}
                     >
                       {count}

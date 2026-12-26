@@ -112,7 +112,7 @@ export function JobsPage({
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <div className="mr-auto">
-          <h2 className="text-lg font-semibold tracking-tight">下载任务</h2>
+          <h1 className="text-lg font-semibold tracking-tight">下载任务</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
             共 {counts.all} 个任务，{counts.active} 个进行中
             {counts.failed > 0 ? ` · ${counts.failed} 个失败` : ''}
@@ -153,7 +153,7 @@ export function JobsPage({
               )}
             >
               <span>{t.label}</span>
-              <span className="font-mono text-[11px] tabular-nums opacity-70">
+              <span className="font-mono text-[11px] tabular-nums text-subtle">
                 {t.count}
               </span>
             </button>

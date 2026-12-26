@@ -77,7 +77,13 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
     <div ref={container} data-zoomable-image
       className="relative flex size-full min-h-0 items-center justify-center overflow-hidden"
       style={{ touchAction: view.scale > 1 ? 'none' : 'auto', cursor: view.scale > 1 ? dragging ? 'grabbing' : 'grab' : 'zoom-in' }}
-      onDoubleClick={() => update(INITIAL)}
+      onDoubleClick={(event) => {
+        if (viewRef.current.scale <= 1.05) {
+          zoom(2.25, event.clientX, event.clientY)
+        } else {
+          update(INITIAL)
+        }
+      }}
       onPointerDown={(event) => {
         if (viewRef.current.scale <= 1 || event.button !== 0) return
         event.preventDefault()

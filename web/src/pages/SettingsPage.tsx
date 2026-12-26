@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   Download,
   Eye,
@@ -9,18 +11,14 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react'
 
+import { CollapsibleSettingsCard } from '@/components/settings/CollapsibleSettingsCard'
+import { TunnelSettingsCard } from '@/components/settings/TunnelSettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,6 +29,44 @@ import { useToast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
 import type { Settings } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+type SectionKey = 'download' | 'autoTag' | 'tunnel' | 'plugin'
+
+const OPEN_SECTIONS_STORAGE_KEY = 'xboard_settings_open_sections_v1'
+const DEFAULT_OPEN_SECTIONS: Record<SectionKey, boolean> = {
+  download: true,
+  autoTag: false,
+  tunnel: true,
+  plugin: false,
+}
+
+function loadOpenSections(): Record<SectionKey, boolean> {
+  try {
+    const raw = window.localStorage.getItem(OPEN_SECTIONS_STORAGE_KEY)
+    if (!raw) return DEFAULT_OPEN_SECTIONS
+    const parsed = JSON.parse(raw) as Partial<Record<SectionKey, boolean>>
+    return {
+      download:
+        typeof parsed.download === 'boolean'
+          ? parsed.download
+          : DEFAULT_OPEN_SECTIONS.download,
+      autoTag:
+        typeof parsed.autoTag === 'boolean'
+          ? parsed.autoTag
+          : DEFAULT_OPEN_SECTIONS.autoTag,
+      tunnel:
+        typeof parsed.tunnel === 'boolean'
+          ? parsed.tunnel
+          : DEFAULT_OPEN_SECTIONS.tunnel,
+      plugin:
+        typeof parsed.plugin === 'boolean'
+          ? parsed.plugin
+          : DEFAULT_OPEN_SECTIONS.plugin,
+    }
+  } catch {
+    return DEFAULT_OPEN_SECTIONS
+  }
+}
 
 async function copyTextWithFallback(text: string): Promise<boolean> {
   if (navigator.clipboard && window.isSecureContext) {
@@ -70,6 +106,7 @@ export function SettingsPage({
   const [concurrency, setConcurrency] = useState('2')
   const [maxHeight, setMaxHeight] = useState('0')
   const [autoTag, setAutoTag] = useState(false)
+  const [publicRequireAuth, setPublicRequireAuth] = useState(false)
   const [rules, setRules] = useState('')
   const [savedRules, setSavedRules] = useState('')
   const [rulesDirty, setRulesDirty] = useState(false)
@@ -81,12 +118,51 @@ export function SettingsPage({
   const [tokenRotating, setTokenRotating] = useState(false)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const [tokenCopied, setTokenCopied] = useState(false)
+  const [openSections, setOpenSections] =
+    useState<Record<SectionKey, boolean>>(loadOpenSections)
+
+  const toggleSection = (key: SectionKey) => {
+    setOpenSections((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      try {
+        window.localStorage.setItem(
+          OPEN_SECTIONS_STORAGE_KEY,
+          JSON.stringify(next),
+        )
+      } catch {
+        /* ignore storage error */
+      }
+      return next
+    })
+  }
+
+  const allExpanded = Object.values(openSections).every(Boolean)
+
+  const toggleAllSections = () => {
+    const target = !allExpanded
+    const next: Record<SectionKey, boolean> = {
+      download: target,
+      autoTag: target,
+      tunnel: target,
+      plugin: target,
+    }
+    setOpenSections(next)
+    try {
+      window.localStorage.setItem(
+        OPEN_SECTIONS_STORAGE_KEY,
+        JSON.stringify(next),
+      )
+    } catch {
+      /* ignore storage error */
+    }
+  }
 
   useEffect(() => {
     if (!settings) return
     setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
     setMaxHeight(String(settings.max_height ?? 0))
     setAutoTag(Boolean(settings.auto_tag))
+    setPublicRequireAuth(Boolean(settings.public_require_auth))
   }, [settings])
 
   useEffect(() => {
@@ -129,12 +205,14 @@ export function SettingsPage({
     const origConc = String(settings.concurrent_downloads ?? settings.concurrency ?? 2)
     const origHeight = String(settings.max_height ?? 0)
     const origAutoTag = Boolean(settings.auto_tag)
+    const origPublicAuth = Boolean(settings.public_require_auth)
     return (
       concurrency !== origConc ||
       maxHeight !== origHeight ||
-      autoTag !== origAutoTag
+      autoTag !== origAutoTag ||
+      publicRequireAuth !== origPublicAuth
     )
-  }, [settings, concurrency, maxHeight, autoTag])
+  }, [settings, concurrency, maxHeight, autoTag, publicRequireAuth])
 
   const isDirty = settingsDirty || rulesDirty
 
@@ -181,6 +259,7 @@ export function SettingsPage({
       setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
       setMaxHeight(String(settings.max_height ?? 0))
       setAutoTag(Boolean(settings.auto_tag))
+      setPublicRequireAuth(Boolean(settings.public_require_auth))
     }
     setRules(savedRules)
     setRulesDirty(false)
@@ -197,6 +276,7 @@ export function SettingsPage({
         parsed = JSON.parse(rules)
       } catch {
         setRulesError('归类规则不是有效的 JSON 格式')
+        setOpenSections((prev) => ({ ...prev, autoTag: true }))
         return
       }
       if (
@@ -206,6 +286,7 @@ export function SettingsPage({
         !('categories' in parsed)
       ) {
         setRulesError('规则 JSON 必须是一个包含 categories 的对象')
+        setOpenSections((prev) => ({ ...prev, autoTag: true }))
         return
       }
       try {
@@ -232,6 +313,7 @@ export function SettingsPage({
           ? Math.max(0, Math.trunc(parsedMaxHeight))
           : 0,
         auto_tag: autoTag,
+        public_require_auth: publicRequireAuth,
       })
       toast.success('设置已保存')
     } catch (err) {
@@ -242,17 +324,39 @@ export function SettingsPage({
   }
 
   const cookiesPresent = settings?.cookies_present
+  const categoryCount = useMemo(() => {
+    try {
+      const parsed = JSON.parse(rules) as { categories?: Record<string, unknown> }
+      return parsed?.categories ? Object.keys(parsed.categories).length : 0
+    } catch {
+      return 0
+    }
+  }, [rules])
 
   return (
     <div className="grid w-full gap-4 pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">设置</h2>
+          <h1 className="text-lg font-semibold tracking-tight">设置</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            管理下载并发、自动归类规则与浏览器插件认证
+            管理下载并发、自动归类规则、内网穿透与浏览器插件认证
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-9 gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={toggleAllSections}
+          >
+            {allExpanded ? (
+              <ChevronsDownUp className="size-3.5" />
+            ) : (
+              <ChevronsUpDown className="size-3.5" />
+            )}
+            {allExpanded ? '全部收起' : '全部展开'}
+          </Button>
           {isDirty ? (
             <Button
               type="button"
@@ -282,202 +386,237 @@ export function SettingsPage({
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-[15px]">下载</CardTitle>
-          <CardDescription>yt-dlp 抓取与并发设置</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="set-conc">并发下载数</Label>
-              <Input
-                id="set-conc"
-                type="number"
-                min={1}
-                max={8}
-                value={concurrency}
-                onChange={(e) => setConcurrency(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">范围 1–8，默认 2</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="set-h">最大高度</Label>
-              <Input
-                id="set-h"
-                type="number"
-                min={0}
-                value={maxHeight}
-                onChange={(e) => setMaxHeight(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                单位像素 px，0 = 保持原始分辨率
-              </p>
-            </div>
+      <CollapsibleSettingsCard
+        id="download"
+        title="下载"
+        description="yt-dlp 抓取分辨率、并发与 X 登录 Cookie 配置"
+        icon={<SlidersHorizontal className="size-4" />}
+        open={openSections.download}
+        onToggle={() => toggleSection('download')}
+        summary={
+          <>
+            <Badge variant="secondary" className="font-mono text-[11px] font-normal">
+              并发 {concurrency}
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[11px] font-normal">
+              {Number(maxHeight) > 0 ? `${maxHeight}p` : '原始画质'}
+            </Badge>
+            <Badge variant={cookiesPresent ? 'secondary' : 'outline'} className="font-normal">
+              Cookie {cookiesPresent ? '已配置' : '未配置'}
+            </Badge>
+          </>
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="set-conc">并发下载数</Label>
+            <Input
+              id="set-conc"
+              type="number"
+              min={1}
+              max={8}
+              value={concurrency}
+              onChange={(e) => setConcurrency(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">范围 1–8，默认 2</p>
           </div>
-
-          <Separator />
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between gap-3">
-              <Label className="text-sm">X 登录 Cookie</Label>
-              <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
-                {cookiesPresent ? '已配置' : '未配置'}
-              </Badge>
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="set-h">最大高度</Label>
+            <Input
+              id="set-h"
+              type="number"
+              min={0}
+              value={maxHeight}
+              onChange={(e) => setMaxHeight(e.target.value)}
+            />
             <p className="text-xs text-muted-foreground">
-              将 Netscape 格式 Cookie 放入 <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[11px]">config/cookies.txt</code>，用于抓取需要登录的内容
+              单位像素 px，0 = 保持原始分辨率
             </p>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-[15px]">自动归类</CardTitle>
-          <CardDescription>
-            下载完成后按关键词规则自动为推文生成标签
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-            <div className="space-y-0.5">
-              <Label htmlFor="set-autotag" className="text-sm">
-                启用自动归类
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                新推文入库后立即按规则打标签
-              </p>
-            </div>
-            <Switch
-              id="set-autotag"
-              checked={autoTag}
-              onCheckedChange={setAutoTag}
-            />
+        <Separator />
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <Label className="text-sm">X 登录 Cookie</Label>
+            <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
+              {cookiesPresent ? '已配置' : '未配置'}
+            </Badge>
           </div>
+          <p className="text-xs text-muted-foreground">
+            将 Netscape 格式 Cookie 放入 <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[11px]">config/cookies.txt</code>，用于抓取需要登录的内容
+          </p>
+        </div>
+      </CollapsibleSettingsCard>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="set-rules">归类规则（JSON）</Label>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={formatRulesJson}
-              >
-                格式化 JSON
-              </Button>
-            </div>
-            <Textarea
-              id="set-rules"
-              rows={12}
-              value={rules}
-              onChange={(e) => {
-                setRules(e.target.value)
-                setRulesDirty(e.target.value !== savedRules)
-                setRulesError(null)
-              }}
-              placeholder='{"version": 1, "categories": {"AI": {"color": "#8b5cf6", "keywords": ["llm"]}}}'
-              className="field-sizing-fixed min-h-[280px] max-h-[520px] resize-y font-mono text-xs leading-6"
-            />
-            {rulesError ? (
-              <p role="alert" className="text-xs text-destructive">
-                {rulesError}
-              </p>
-            ) : (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Sparkles className="size-3.5 shrink-0" />
-                JSON 格式的分类与关键词规则（需包含 categories 字段）
-              </p>
-            )}
+      <CollapsibleSettingsCard
+        id="autoTag"
+        title="自动归类"
+        description="下载完成后按关键词规则自动为推文生成标签"
+        icon={<Sparkles className="size-4" />}
+        open={openSections.autoTag}
+        onToggle={() => toggleSection('autoTag')}
+        summary={
+          <>
+            <Badge variant={autoTag ? 'secondary' : 'outline'} className="font-normal">
+              {autoTag ? '已开启' : '已关闭'}
+            </Badge>
+            {categoryCount > 0 ? (
+              <Badge variant="outline" className="font-mono text-[11px] font-normal">
+                {categoryCount} 个分类
+              </Badge>
+            ) : null}
+          </>
+        }
+      >
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+          <div className="space-y-0.5">
+            <Label htmlFor="set-autotag" className="text-sm">
+              启用自动归类
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              新推文入库后立即按规则打标签
+            </p>
           </div>
-        </CardContent>
-      </Card>
+          <Switch
+            id="set-autotag"
+            aria-label="启用自动归类"
+            checked={autoTag}
+            onCheckedChange={setAutoTag}
+          />
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[15px]">
-            <KeyRound className="size-4" />
-            浏览器插件
-          </CardTitle>
-          <CardDescription>
-            从 X 页面一键提交推文链接，使用独立 API Token 认证
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">XBoard Saver</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                支持 Chrome 与 Edge，下载 ZIP 后解压并加载已解压的扩展程序
-              </p>
-            </div>
-            <Button asChild variant="outline" className="h-9 shrink-0 gap-1.5">
-              <a href={api.pluginDownloadUrl()} download>
-                <Download />
-                下载插件
-              </a>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="set-rules">归类规则（JSON）</Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={formatRulesJson}
+            >
+              格式化 JSON
             </Button>
           </div>
+          <Textarea
+            id="set-rules"
+            rows={12}
+            value={rules}
+            onChange={(e) => {
+              setRules(e.target.value)
+              setRulesDirty(e.target.value !== savedRules)
+              setRulesError(null)
+            }}
+            placeholder='{"version": 1, "categories": {"AI": {"color": "#8b5cf6", "keywords": ["llm"]}}}'
+            className="field-sizing-fixed min-h-[280px] max-h-[520px] resize-y font-mono text-xs leading-6"
+          />
+          {rulesError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {rulesError}
+            </p>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Sparkles className="size-3.5 shrink-0" />
+              JSON 格式的分类与关键词规则（需包含 categories 字段）
+            </p>
+          )}
+        </div>
+      </CollapsibleSettingsCard>
 
-          <Separator />
+      <TunnelSettingsCard
+        pluginToken={pluginToken}
+        publicRequireAuth={publicRequireAuth}
+        onTogglePublicRequireAuth={setPublicRequireAuth}
+        open={openSections.tunnel}
+        onToggle={() => toggleSection('tunnel')}
+      />
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="plugin-api-token">插件 API Token</Label>
-              <span className="text-xs text-muted-foreground">
-                请勿分享给不可信的人
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-              <Input
-                id="plugin-api-token"
-                type={tokenVisible ? 'text' : 'password'}
-                value={tokenLoading ? '正在加载…' : pluginToken}
-                readOnly
-                className="min-w-0 flex-1 font-mono text-xs"
-              />
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setTokenVisible((visible) => !visible)}
-                  disabled={tokenLoading || !pluginToken}
-                  aria-label={tokenVisible ? '隐藏 Token' : '显示 Token'}
-                  title={tokenVisible ? '隐藏 Token' : '显示 Token'}
-                >
-                  {tokenVisible ? <EyeOff /> : <Eye />}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 gap-1.5"
-                  onClick={() => void copyPluginToken()}
-                  disabled={tokenLoading || !pluginToken}
-                >
-                  {tokenCopied ? <Check /> : <Copy />}
-                  {tokenCopied ? '已复制' : '复制'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 gap-1.5"
-                  onClick={() => setConfirmRotate(true)}
-                  disabled={tokenLoading || tokenRotating}
-                >
-                  <RefreshCw className={tokenRotating ? 'animate-spin' : undefined} />
-                  重新生成
-                </Button>
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              插件服务器地址填写当前 XBoard 站点地址；重新生成会使旧 Token 立即失效。
+      <CollapsibleSettingsCard
+        id="plugin"
+        title="浏览器插件"
+        description="从 X 页面一键提交推文链接，使用独立 API Token 认证"
+        icon={<KeyRound className="size-4" />}
+        open={openSections.plugin}
+        onToggle={() => toggleSection('plugin')}
+        summary={
+          <Badge variant={pluginToken ? 'secondary' : 'outline'} className="font-normal">
+            {tokenLoading ? '加载中…' : pluginToken ? 'Token 已就绪' : '未加载'}
+          </Badge>
+        }
+      >
+        <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">XBoard Saver</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              支持 Chrome 与 Edge，下载 ZIP 后解压并加载已解压的扩展程序
             </p>
           </div>
-        </CardContent>
-      </Card>
+          <Button asChild variant="outline" className="h-9 shrink-0 gap-1.5">
+            <a href={api.pluginDownloadUrl()} download>
+              <Download />
+              下载插件
+            </a>
+          </Button>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="plugin-api-token">插件 API Token</Label>
+            <span className="text-xs text-muted-foreground">
+              请勿分享给不可信的人
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+            <Input
+              id="plugin-api-token"
+              type={tokenVisible ? 'text' : 'password'}
+              value={tokenLoading ? '正在加载…' : pluginToken}
+              readOnly
+              className="min-w-0 flex-1 font-mono text-xs"
+            />
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setTokenVisible((visible) => !visible)}
+                disabled={tokenLoading || !pluginToken}
+                aria-label={tokenVisible ? '隐藏 Token' : '显示 Token'}
+                title={tokenVisible ? '隐藏 Token' : '显示 Token'}
+              >
+                {tokenVisible ? <EyeOff /> : <Eye />}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5"
+                onClick={() => void copyPluginToken()}
+                disabled={tokenLoading || !pluginToken}
+              >
+                {tokenCopied ? <Check /> : <Copy />}
+                {tokenCopied ? '已复制' : '复制'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5"
+                onClick={() => setConfirmRotate(true)}
+                disabled={tokenLoading || tokenRotating}
+              >
+                <RefreshCw className={tokenRotating ? 'animate-spin' : undefined} />
+                重新生成
+              </Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            插件服务器地址填写当前 XBoard 站点地址；重新生成会使旧 Token 立即失效。
+          </p>
+        </div>
+      </CollapsibleSettingsCard>
 
       {/* Sticky unsaved banner — only appears when changes or errors exist */}
       {isDirty || saveError ? (

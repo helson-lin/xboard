@@ -10,6 +10,9 @@ import type {
   Settings,
   Stats,
   Tag,
+  TunnelConfig,
+  TunnelProvider,
+  TunnelStatus,
 } from './types'
 
 const BASE = ''
@@ -212,6 +215,40 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ rules }),
     })
+  },
+
+  tunnelStatus() {
+    return request<TunnelStatus>('/api/tunnel/status')
+  },
+
+  saveTunnelConfig(patch: Partial<TunnelConfig>) {
+    return request<TunnelStatus>('/api/tunnel/config', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    })
+  },
+
+  startTunnel(patch?: Partial<TunnelConfig>) {
+    return request<TunnelStatus>('/api/tunnel/start', {
+      method: 'POST',
+      body: JSON.stringify(patch ?? {}),
+    })
+  },
+
+  stopTunnel() {
+    return request<TunnelStatus>('/api/tunnel/stop', {
+      method: 'POST',
+    })
+  },
+
+  installTunnelBinary(provider: TunnelProvider) {
+    return request<{ ok: boolean; provider: TunnelProvider; path: string; status: TunnelStatus }>(
+      '/api/tunnel/install',
+      {
+        method: 'POST',
+        body: JSON.stringify({ provider }),
+      },
+    )
   },
 }
 

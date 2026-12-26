@@ -259,6 +259,7 @@ export default function PublicHome() {
 
   return (
     <div className="public-gallery agndex-dashboard relative flex min-h-svh flex-col bg-background text-foreground">
+      <h1 className="sr-only">XBoard 设计灵感画廊</h1>
       {/* 1. Clean 3-Column Glass Topbar */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-white/85 backdrop-blur-xl dark:bg-[#0d0d0f]/82">
         <div className="mx-auto grid h-16 w-full max-w-[1680px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:px-6 lg:grid-cols-[1fr_minmax(0,440px)_1fr] lg:px-10">
@@ -675,6 +676,7 @@ export default function PublicHome() {
 
       <PublicLightbox
         posts={posts}
+        total={total}
         index={selected ?? 0}
         open={selected !== null}
         onClose={() => setSelected(null)}
@@ -682,6 +684,8 @@ export default function PublicHome() {
         onFilterAuthor={(h) => setAuthor(h)}
         onFilterTag={(t) => setTag(t)}
         tagColor={tagColor}
+        hasMore={hasMore}
+        onLoadMore={loadMore}
       />
     </div>
   )

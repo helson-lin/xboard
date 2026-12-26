@@ -12,7 +12,6 @@ import {
   Minus,
   PanelRightClose,
   PanelRightOpen,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -26,6 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
+import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
 import { PostTagEditor } from '@/components/board/PostTagEditor'
@@ -40,6 +40,7 @@ import {
   isVideoMedia,
   tagInk,
 } from '@/lib/format'
+import { useScrollLock } from '@/lib/useScrollLock'
 import { cn } from '@/lib/utils'
 import { triggerDownload, triggerPublicDownload } from '@/lib/api'
 
@@ -126,18 +127,15 @@ export function PostLightbox({
   }, [post?.id, post?.note])
 
   useEffect(() => {
+    setZoomScale(1)
+  }, [mediaIndex])
+
+  useEffect(() => {
     if (open) setCollapsed(false)
   }, [open])
 
-  // Lock background page scroll while the lightbox is open.
-  useEffect(() => {
-    if (!open) return
-    const prevOverflow = document.documentElement.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    return () => {
-      document.documentElement.style.overflow = prevOverflow
-    }
-  }, [open])
+  // Lock background page scroll while the lightbox is open without shifting scrollbars.
+  useScrollLock(open)
 
   const prev = useCallback(() => {
     if (index > 0) onNavigate(index - 1)
@@ -165,10 +163,18 @@ export function PostLightbox({
       if (editing || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
+      else if (e.key === '[' && media.length > 1) {
+        setMediaIndex((i) => (i - 1 + media.length) % media.length)
+      } else if (e.key === ']' && media.length > 1) {
+        setMediaIndex((i) => (i + 1) % media.length)
+      } else if (e.key >= '1' && e.key <= '9' && media.length > 1) {
+        const idx = Number(e.key) - 1
+        if (idx < media.length) setMediaIndex(idx)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, prev, next, onClose])
+  }, [open, prev, next, onClose, media.length])
 
   if (!open || !post) return null
 
@@ -390,35 +396,15 @@ export function PostLightbox({
             )}
           </div>
 
-          {/* Thumbnail strip sits cleanly below the artwork, never overlapping */}
+          {/* Bookshelf spine switcher underneath artwork */}
           {media.length > 1 ? (
-            <div
-              className="no-scrollbar flex max-w-full shrink-0 items-center justify-center gap-2 overflow-x-auto rounded-xl border border-border bg-card px-2.5 py-2 shadow-sm"
-              aria-label="多帧缩略图"
-            >
-              {media.map((m, i) => (
-                <button
-                  type="button"
-                  key={m.id ?? `${m.url}-${i}`}
-                  onClick={() => setMediaIndex(i)}
-                  aria-label={`查看第 ${i + 1} 个媒体`}
-                  className={cn(
-                    'size-10 shrink-0 overflow-hidden rounded-lg',
-                    i === mediaIndex
-                      ? 'ring-2 ring-foreground ring-offset-1 ring-offset-card opacity-100'
-                      : 'opacity-50 hover:opacity-90',
-                  )}
-                >
-                  {isVideoMedia(m) ? (
-                    <span className="flex size-full items-center justify-center bg-neutral-800">
-                      <Play className="size-3.5 text-white" />
-                    </span>
-                  ) : (
-                    <img src={m.url} alt="" className="size-full object-cover" />
-                  )}
-                </button>
-              ))}
-            </div>
+            <MediaShelfStrip
+              media={media}
+              activeIndex={Math.min(mediaIndex, media.length - 1)}
+              onSelect={setMediaIndex}
+              posterUrl={post.poster_url}
+              motion="minimal"
+            />
           ) : null}
 
           {/* Prev / next */}
@@ -449,7 +435,7 @@ export function PostLightbox({
 
         {/* Collapsible detail card */}
         {!collapsed ? (
-          <aside className="flex min-h-0 flex-1 w-full shrink-0 flex-col overflow-y-auto border-t border-border bg-card md:absolute md:inset-y-4 md:right-4 md:z-30 md:flex-none md:w-[24rem] md:rounded-2xl md:border md:border-border md:shadow-[0_14px_40px_-14px_rgba(0,0,0,0.12)] dark:md:shadow-[0_20px_56px_-16px_rgba(0,0,0,0.7)]">
+          <aside className="flex min-h-0 flex-1 w-full shrink-0 flex-col overflow-y-auto overscroll-contain border-t border-border bg-card md:absolute md:inset-y-4 md:right-4 md:z-30 md:flex-none md:w-[24rem] md:rounded-2xl md:border md:border-border md:shadow-[0_14px_40px_-14px_rgba(0,0,0,0.12)] dark:md:shadow-[0_20px_56px_-16px_rgba(0,0,0,0.7)]">
             <div className="flex items-start gap-3 p-4 pb-3">
               <Avatar className="size-10 ring-1 ring-black/[0.06] dark:ring-white/[0.12]">
                 <AvatarImage src={post.author_avatar ?? undefined} alt="" />

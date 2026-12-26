@@ -103,7 +103,7 @@ function PlayOverlay({ duration }: { duration?: number | null }) {
         <Play className="ml-0.5 size-4 fill-current" />
       </span>
       {duration ? (
-        <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-white backdrop-blur-sm">
+        <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-white backdrop-blur-sm">
           {formatDuration(duration)}
         </span>
       ) : null}
@@ -343,14 +343,14 @@ function PostMedia({
 
       {/* Quiet default counter badge for multi-media (hides on hover when top-right actions show) */}
       {multiple ? (
-        <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/58 px-2 py-0.5 font-mono text-[10px] tabular-nums text-white backdrop-blur-sm transition-opacity duration-100 sm:group-hover:opacity-0">
+        <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] tabular-nums text-white backdrop-blur-sm transition-opacity duration-100 sm:group-hover:opacity-0">
           {index + 1}/{media.length}
         </span>
       ) : null}
 
       {/* Tall image indicator */}
       {isTall && !multiple ? (
-        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/62 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
           长图
         </span>
       ) : null}
@@ -748,7 +748,7 @@ export const PostCard = memo(function PostCard({
                 )}
                 {dateLabel ? (
                   <>
-                    <span className="opacity-45">·</span>
+                    <span aria-hidden="true" className="text-subtle">·</span>
                     <span
                       className="shrink-0 font-mono text-[10.5px] tabular-nums"
                       title={dateTitle}
@@ -786,7 +786,7 @@ export const PostCard = memo(function PostCard({
             )}
             {dateLabel ? (
               <>
-                <span className="opacity-45">·</span>
+                <span aria-hidden="true" className="text-subtle">·</span>
                 <span
                   className="shrink-0 font-mono text-[10.5px] tabular-nums"
                   title={dateTitle}
