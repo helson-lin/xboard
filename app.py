@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
-from core import db, downloader, jobs, tagger, storage
+from core import db, downloader, jobs, tagger, storage, tunnel
 from core.ratelimit import SlidingWindowLimiter, TTLCache
 from core.auth import (COOKIE_NAME, TOKEN_TTL, auth as auth_manager, create_token,
                        get_api_token, limiter, rotate_api_token,
@@ -73,6 +73,12 @@ def _startup() -> None:
     if db.requeue_stale_jobs():
         for job in db.query("SELECT id, url FROM jobs WHERE status='queued'"):
             jobs.runner.enqueue_existing(job["id"], job["url"])
+    tunnel.manager.auto_start_if_enabled()
+
+
+@app.on_event("shutdown")
+def _shutdown() -> None:
+    tunnel.manager.stop()
 
 
 # ---------------------------------------------------------------- serialisation
@@ -191,9 +197,20 @@ async def auth_middleware(request: Request, call_next):
     if path in ("/api/auth/login", "/api/auth/logout", "/api/auth/me"):
         return await call_next(request)
     # Public read-only surface: anonymous visitors may browse ready posts and
-    # view media files (GET/HEAD only). Rate-limit by client IP and stamp the
-    # responses with cache headers so browsers/CDN don't re-fetch everything.
+    # view media files (GET/HEAD only) unless `public_require_auth` is enabled.
     if (path.startswith("/public/") or path.startswith("/media/")) and request.method in ("GET", "HEAD"):
+        require_auth = bool(load_settings().get("public_require_auth"))
+        if require_auth:
+            authed = verify_token(request.cookies.get(COOKIE_NAME)) is not None
+            if not authed:
+                authed = verify_api_token(_bearer_token(request))
+            if not authed:
+                authed = verify_api_token(request.query_params.get("token"))
+            if not authed:
+                return JSONResponse(
+                    {"detail": "已开启公网访问鉴权，请登录后查看或携带 API Token"},
+                    status_code=401,
+                )
         bucket, limit, window = _public_rate_limit(path)
         allowed, retry = PUBLIC_LIMITER.allow(f"{bucket}:{_client_ip(request)}", limit, window)
         if not allowed:
@@ -203,7 +220,9 @@ async def auth_middleware(request: Request, call_next):
                 headers={"Retry-After": str(retry)},
             )
         response = await call_next(request)
-        if path.startswith("/media/"):
+        if require_auth:
+            response.headers["Cache-Control"] = "private, no-store"
+        elif path.startswith("/media/"):
             response.headers["Cache-Control"] = "public, max-age=86400"
         elif path.endswith("/download"):
             response.headers["Cache-Control"] = "no-store"
@@ -817,6 +836,47 @@ def post_rules(payload: dict = Body(...)):
     tagger.save_rules(rules)
     PUBLIC_CACHE.clear()
     return {"ok": True, "categories": len(rules["categories"])}
+
+
+# ---------------------------------------------------------------- tunnel
+
+@app.get("/api/tunnel/status")
+def tunnel_status():
+    return tunnel.manager.status()
+
+
+@app.post("/api/tunnel/config")
+def tunnel_save_config(payload: dict = Body(...)):
+    tunnel.save_tunnel_config(payload)
+    return tunnel.manager.status()
+
+
+@app.post("/api/tunnel/start")
+def tunnel_start(payload: dict = Body(default=None)):
+    try:
+        return tunnel.manager.start(payload if isinstance(payload, dict) and payload else None)
+    except FileNotFoundError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@app.post("/api/tunnel/stop")
+def tunnel_stop():
+    return tunnel.manager.stop()
+
+
+@app.post("/api/tunnel/install")
+def tunnel_install(payload: dict = Body(...)):
+    provider = str(payload.get("provider") or "").strip()
+    try:
+        return tunnel.manager.install(provider)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, f"下载安装 {provider} 失败: {exc}") from exc
 
 
 @app.get("/api/stats")

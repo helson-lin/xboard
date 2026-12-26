@@ -18,6 +18,7 @@ config/auth.json
 config/api_token.json
 config/secret.key
 config/settings.json
+config/tunnel.json
 .env
 .env.*
 !.env.example
@@ -35,4 +36,10 @@ static/
 *.log
 
 # Design reference captures (regenerate with `npm --prefix web run design:shots`)
-design/
+/design/
+
+# Mobile client build artifacts
+mobile/.expo/
+mobile/dist/
+mobile/dist-android/
+mobile/web-build/

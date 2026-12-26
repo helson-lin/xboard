@@ -31,6 +31,8 @@ DEFAULT_SETTINGS = {
     "llm_base_url": "",
     "llm_api_key": "",
     "llm_model": "",
+    # privacy guard when exposing XBoard over public tunnel
+    "public_require_auth": False,
 }
 
 USER_AGENT = (
@@ -63,6 +65,8 @@ def save_settings(settings: dict) -> dict:
         merged["max_height"] = max(0, int(merged["max_height"]))
     except (TypeError, ValueError):
         merged["max_height"] = DEFAULT_SETTINGS["max_height"]
+    merged["auto_tag"] = bool(merged.get("auto_tag"))
+    merged["public_require_auth"] = bool(merged.get("public_require_auth"))
     SETTINGS_PATH.write_text(json.dumps(merged, indent=2, ensure_ascii=False), "utf-8")
     # settings.json may hold the LLM API key in plaintext — keep it private.
     try:
