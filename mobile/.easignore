@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+dist-android/
+web-build/
+android/
+ios/
+*.log
+*.apk
+*.ipa
+!src/design/
+!src/design/**

@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "lucide-react-native/icons/*": ["./src/lucide-icon.d.ts"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "dist-android", "web-build"]
+}

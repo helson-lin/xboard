@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "XBoard",
+    "slug": "xboard-mobile",
+    "owner": "jarinhe",
+    "version": "1.0.0",
+    "scheme": "xboard",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.xboard.mobile",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSCameraUsageDescription": "用于扫描 Web 管理台的配对二维码",
+        "NSPhotoLibraryAddUsageDescription": "用于将设计灵感原图与视频保存到相册"
+      }
+    },
+    "android": {
+      "package": "com.xboard.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D0D0F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withCleartextTraffic",
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许 XBoard 使用相机扫描配对二维码"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "允许 XBoard 访问相册以保存素材",
+          "savePhotosPermission": "允许 XBoard 将原图和视频保存到相册"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "582ecb56-5e77-4c24-bdc2-dd1b9ce5a87a"
+      }
+    }
+  }
+}
